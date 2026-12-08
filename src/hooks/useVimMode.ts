@@ -1,5 +1,5 @@
 import { useKeyboard as useOpenTuiKeyboard } from "@opentui/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getInitialViewMode } from "../config";
 import { logTrace } from "../core/logger";
 import type { ParsedToken } from "../core/shells/common";
@@ -48,6 +48,7 @@ export interface UseVimModeOptions {
 	onExit?: (submitted: boolean) => void;
 	onSuggestSubmit?: (prompt: string) => void;
 	onGenerateSubmit?: (prompt: string) => void;
+	onHistory?: () => void;
 	useKeyboard?: (handler: KeyboardHandler) => void;
 }
 
@@ -61,12 +62,12 @@ export function useVimMode({
 	onExit,
 	onSuggestSubmit,
 	onGenerateSubmit,
+	onHistory,
 	useKeyboard = useOpenTuiKeyboard,
 }: UseVimModeOptions): VimModeState & VimModeActions {
 	// Shared state
 	const [mode, setMode] = useState<VimMode>("normal");
 	const modeRef = useRef(mode);
-	modeRef.current = mode;
 	const [selectedIndex, setSelectedIndex] = useState(0);
 	const [viewMode, setViewMode] = useState<ViewMode>(getInitialViewMode);
 
@@ -82,24 +83,28 @@ export function useVimMode({
 	// Generate state — value owned by <input>
 	const [generateValue, setGenerateValue] = useState("");
 
-	// Refs to hold current values so useKeyboard closures always read latest state
 	const editingTokenIndexRef = useRef(editingTokenIndex);
-	editingTokenIndexRef.current = editingTokenIndex;
 	const editingValueRef = useRef(editingValue);
-	editingValueRef.current = editingValue;
 	const suggestValueRef = useRef(suggestValue);
-	suggestValueRef.current = suggestValue;
 	const generateValueRef = useRef(generateValue);
-	generateValueRef.current = generateValue;
 	const onTokenEditRef = useRef(onTokenEdit);
-	onTokenEditRef.current = onTokenEdit;
 	const onTokenDeleteRef = useRef(onTokenDelete);
-	onTokenDeleteRef.current = onTokenDelete;
-	const nextSelectedIndexRef = useRef<number | null>(null);
 	const onSuggestSubmitRef = useRef(onSuggestSubmit);
-	onSuggestSubmitRef.current = onSuggestSubmit;
 	const onGenerateSubmitRef = useRef(onGenerateSubmit);
-	onGenerateSubmitRef.current = onGenerateSubmit;
+	const [nextSelectedIndex, setNextSelectedIndex] = useState<number | null>(null);
+
+	// The terminal keyboard listener must see committed values.
+	useLayoutEffect(() => {
+		modeRef.current = mode;
+		editingTokenIndexRef.current = editingTokenIndex;
+		editingValueRef.current = editingValue;
+		suggestValueRef.current = suggestValue;
+		generateValueRef.current = generateValue;
+		onTokenEditRef.current = onTokenEdit;
+		onTokenDeleteRef.current = onTokenDelete;
+		onSuggestSubmitRef.current = onSuggestSubmit;
+		onGenerateSubmitRef.current = onGenerateSubmit;
+	}, [mode, editingTokenIndex, editingValue, suggestValue, generateValue, onTokenEdit, onTokenDelete, onSuggestSubmit, onGenerateSubmit]);
 
 	const enterSuggestMode = useCallback(() => {
 		logTrace("vim:enterSuggest", {});
@@ -130,8 +135,9 @@ export function useVimMode({
 
 	const enterHistoryMode = useCallback(() => {
 		logTrace("vim:enterHistory", {});
+		onHistory?.();
 		setMode("history");
-	}, []);
+	}, [onHistory]);
 
 	const exitGenerateMode = useCallback(() => {
 		const prompt = generateValueRef.current.trim();
@@ -168,21 +174,18 @@ export function useVimMode({
 		[parsedTokens],
 	);
 
-	useEffect(() => {
-		void parsedTokensKey;
-		logTrace("vim:resetTokens", {
-			tokenCount: parsedTokens.length,
-		});
+	const [previousTokenKey, setPreviousTokenKey] = useState(parsedTokensKey);
+	if (previousTokenKey !== parsedTokensKey) {
+		setPreviousTokenKey(parsedTokensKey);
 		setMode("normal");
-		const nextSelectedIndex = nextSelectedIndexRef.current;
-		nextSelectedIndexRef.current = null;
+		setNextSelectedIndex(null);
 		setSelectedIndex(nextSelectedIndex ?? 0);
 		setEditingTokenIndex(null);
 		setEditingValue("");
 		setSuggestValue("");
 		setGenerateValue("");
 		resetLeader();
-	}, [parsedTokensKey, parsedTokens.length, resetLeader]);
+	}
 
 	// Shared actions
 	const enterInsertMode = useCallback(
@@ -309,7 +312,7 @@ export function useVimMode({
 			deleteToEnd: boolean;
 			nextSelectedIndex: number;
 		}) => {
-			nextSelectedIndexRef.current = options.nextSelectedIndex;
+			setNextSelectedIndex(options.nextSelectedIndex);
 			onTokenDeleteRef.current?.({
 				tokenIndex: options.tokenIndex,
 				deleteToEnd: options.deleteToEnd,

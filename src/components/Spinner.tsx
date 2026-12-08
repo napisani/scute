@@ -15,23 +15,19 @@ function getDotFrame(index: number): string {
 }
 
 export function Spinner({ isActive }: SpinnerProps) {
+	return isActive ? <ActiveSpinner /> : null;
+}
+
+function ActiveSpinner() {
 	const [spinnerIndex, setSpinnerIndex] = useState(0);
 	const markerColor = getThemeColorFor("markerColor");
 
 	useEffect(() => {
-		if (!isActive) {
-			setSpinnerIndex(0);
-			return undefined;
-		}
 		const timer = setInterval(() => {
 			setSpinnerIndex((index) => index + 1);
 		}, 120);
 		return () => clearInterval(timer);
-	}, [isActive]);
-
-	if (!isActive) {
-		return null;
-	}
+	}, []);
 
 	return (
 		<box

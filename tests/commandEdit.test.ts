@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { resetShellCache, tokenizeInput } from "../src/core/shells";
-import { applyTokenDelete, applyTokenEdit } from "../src/pages/build";
+import { applyTokenDelete, applyTokenEdit } from "../src/pages/commandEdit";
 import { withMockedEnv } from "./utils/env";
 
 describe("command editing", () => {

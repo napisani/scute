@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { buildParsedCommand } from "../core/shells";
 import type { ParsedCommand } from "../core/shells/common";
 
@@ -11,10 +11,11 @@ export function useParsedCommand({ command }: UseParsedCommandOptions) {
 		return buildParsedCommand(command);
 	});
 
-	// Update parsedCommand if the input command changes
-	useEffect(() => {
+	const [previousCommand, setPreviousCommand] = useState(command);
+	if (previousCommand !== command) {
+		setPreviousCommand(command);
 		setParsedCommand(buildParsedCommand(command));
-	}, [command]);
+	}
 
 	return {
 		parsedCommand,

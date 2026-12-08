@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { fetchTokenDescriptions } from "../core";
 import type { ParsedCommand } from "../core/shells/common";
 
@@ -16,20 +16,19 @@ export function useTokenDescriptions({
 	const [error, setError] = useState<string | null>(null);
 	const requestIdRef = useRef(0);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: Intentionally reset when token count changes
-	useEffect(() => {
+	const [previousCount, setPreviousCount] = useState(tokenCount);
+	if (previousCount !== tokenCount) {
+		setPreviousCount(tokenCount);
 		setDescriptions([]);
 		setIsLoading(false);
 		setError(null);
-		requestIdRef.current += 1;
-	}, [tokenCount]);
+	}
 
-	useEffect(
-		() => () => {
+	useLayoutEffect(() => {
+		return () => {
 			requestIdRef.current += 1;
-		},
-		[],
-	);
+		};
+	}, [tokenCount]);
 
 	const loadDescriptions = useCallback(async () => {
 		if (isLoading || descriptions.length) {

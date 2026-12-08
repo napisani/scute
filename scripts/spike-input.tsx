@@ -28,7 +28,7 @@ interface TestResult {
 	detail: string;
 }
 
-function App({ onResults }: { onResults: (results: TestResult[]) => void }) {
+export function App({ onResults }: { onResults: (results: TestResult[]) => void }) {
 	const [mode, setMode] = useState<Mode>("normal");
 	const [inputValue, setInputValue] = useState("");
 	const inputValueRef = useRef(inputValue);
