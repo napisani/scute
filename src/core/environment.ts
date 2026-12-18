@@ -1,42 +1,23 @@
-export const SUPPORTED_ENV_VARS = [
-	"OPENAI_API_KEY",
-	"ANTHROPIC_API_KEY",
-	"GEMINI_API_KEY",
-	"OLLAMA_BASE_URL",
-	"SCUTE_DEBUG",
-	"SCUTE_SHELL",
-	"SCUTE_OUTPUT_FILE",
-	"SHELL",
-	"READLINE_LINE",
-	"SCUTE_DEFAULT_MODEL",
-	"SCUTE_DEFAULT_PROVIDER",
-	"HISTFILE",
-	"HOME",
-] as const;
+import { Schema } from "effect";
 
-export type EnvVarName = (typeof SUPPORTED_ENV_VARS)[number];
-type EnvGetter = (name: EnvVarName) => string | undefined;
+const Text = Schema.optional(Schema.String);
+const Secret = Schema.optional(Schema.RedactedFromValue(Schema.String));
 
-const defaultEnvGetter: EnvGetter = (name) => process.env[name];
-let envGetter: EnvGetter = defaultEnvGetter;
+export const Environment = Schema.Struct({
+	OPENAI_API_KEY: Secret,
+	ANTHROPIC_API_KEY: Secret,
+	GEMINI_API_KEY: Secret,
+	GOOGLE_API_KEY: Secret,
+	OLLAMA_BASE_URL: Text,
+	SCUTE_DEBUG: Text,
+	SCUTE_SHELL: Text,
+	SCUTE_OUTPUT_FILE: Text,
+	SHELL: Text,
+	READLINE_LINE: Text,
+	SCUTE_DEFAULT_MODEL: Text,
+	SCUTE_DEFAULT_PROVIDER: Text,
+	HISTFILE: Text,
+	HOME: Text,
+});
 
-export function getEnv(name: EnvVarName): string | undefined {
-	return envGetter(name);
-}
-
-export function setEnvGetter(getter: EnvGetter): void {
-	envGetter = getter;
-}
-
-export function resetEnvGetter(): void {
-	envGetter = defaultEnvGetter;
-}
-
-export function setEnv(name: EnvVarName, value: string): void {
-	process.env[name] = value;
-}
-
-export function isDebugMode(): boolean {
-	const debugFlag = getEnv("SCUTE_DEBUG");
-	return debugFlag === "1" || debugFlag?.toLowerCase() === "true";
-}
+export type Environment = typeof Environment.Type;

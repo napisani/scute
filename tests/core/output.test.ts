@@ -1,133 +1,126 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import {
-	detectClipboardCommand,
-	emitOutput,
-	resetClipboardDetectionCache,
-	resolveClipboardCommand,
-} from "../../src/core/output";
+import { describe, expect, it } from "bun:test";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, FileSystem, Path, Sink, Stdio } from "effect";
+import { Settings } from "../../src/config";
+import { emitOutput, resolveClipboardCommand } from "../../src/core/output";
+import { testHome, testSettings } from "../utils/settings";
+
+function captureOutput() {
+	const stdout: Array<string | Uint8Array> = [];
+	const stderr: Array<string | Uint8Array> = [];
+
+	function append(chunks: Array<string | Uint8Array>) {
+		return Sink.forEachArray((batch: readonly (string | Uint8Array)[]) =>
+			Effect.sync(() => {
+				chunks.push(...batch);
+			}),
+		);
+	}
+
+	const stdio = Stdio.layerTest({
+		stdout: () => append(stdout),
+		stderr: () => append(stderr),
+	});
+
+	return { stdout, stderr, stdio };
+}
 
 describe("emitOutput", () => {
-	let stdoutSpy: ReturnType<typeof spyOn>;
-	let stderrSpy: ReturnType<typeof spyOn>;
+	for (const input of ["hello", "hello\n"]) {
+		it(`writes one trailing newline for ${JSON.stringify(input)}`, () =>
+			Effect.runPromise(
+				Effect.gen(function* () {
+					const captured = captureOutput();
 
-	beforeEach(() => {
-		stdoutSpy = spyOn(process.stdout, "write").mockImplementation(() => true);
-		stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
-	});
+					yield* emitOutput(input).pipe(
+						Effect.provide(captured.stdio),
+						Effect.provideService(Settings, testSettings()),
+					);
 
-	afterEach(() => {
-		stdoutSpy.mockRestore();
-		stderrSpy.mockRestore();
-	});
+					expect(captured.stdout).toEqual(["hello\n"]);
+					expect(captured.stderr).toEqual(["hello\n"]);
+				}).pipe(Effect.provide(BunServices.layer)),
+			));
+	}
 
-	it("should write text with trailing newline", () => {
-		emitOutput("hello");
-		expect(stdoutSpy).toHaveBeenCalledWith("hello\n");
-	});
+	it("writes only to the file channel and copies stdin without an added newline", () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const home = yield* testHome;
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				const file = path.join(home, "output");
+				const clipboard = path.join(home, "clipboard");
 
-	it("should not add extra newline if already present", () => {
-		emitOutput("hello\n");
-		expect(stdoutSpy).toHaveBeenCalledWith("hello\n");
-	});
+				const settings = testSettings(
+					{ clipboardCommand: `/bin/cat > '${clipboard}'` },
+					{ SCUTE_OUTPUT_FILE: file },
+					home,
+				);
 
-	it("should echo to stderr for visibility when no output file", () => {
-		emitOutput("hello");
-		expect(stderrSpy).toHaveBeenCalledWith("hello\n");
-	});
-});
+				const captured = captureOutput();
 
-describe("emitOutput with SCUTE_OUTPUT_FILE", () => {
-	let tmpFile: string;
+				yield* emitOutput("hello from file").pipe(
+					Effect.provide(captured.stdio),
+					Effect.provideService(Settings, settings),
+				);
 
-	beforeEach(() => {
-		tmpFile = path.join(os.tmpdir(), `scute-test-${Date.now()}.txt`);
-		process.env.SCUTE_OUTPUT_FILE = tmpFile;
-	});
+				expect(yield* fs.readFileString(file)).toBe("hello from file\n");
+				expect(yield* fs.readFileString(clipboard)).toBe("hello from file");
+				expect(captured.stdout).toEqual([]);
+				expect(captured.stderr).toEqual(["(Copied to clipboard!)\n"]);
+			}).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+		));
 
-	afterEach(() => {
-		delete process.env.SCUTE_OUTPUT_FILE;
-		try {
-			fs.unlinkSync(tmpFile);
-		} catch {
-			// ignore if file doesn't exist
-		}
-	});
+	it("does not report a copy when the configured helper exits unsuccessfully", () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const captured = captureOutput();
+				const settings = testSettings({ clipboardCommand: "exit 1" });
 
-	it("should write to file when SCUTE_OUTPUT_FILE is set", () => {
-		emitOutput("hello from file");
-		const content = fs.readFileSync(tmpFile, "utf8");
-		expect(content).toBe("hello from file\n");
-	});
+				yield* emitOutput("hello").pipe(
+					Effect.provide(captured.stdio),
+					Effect.provideService(Settings, settings),
+				);
 
-	it("should not write to stdout when SCUTE_OUTPUT_FILE is set", () => {
-		const stdoutSpy = spyOn(process.stdout, "write").mockImplementation(
-			() => true,
-		);
-		emitOutput("hello from file");
-		expect(stdoutSpy).not.toHaveBeenCalled();
-		stdoutSpy.mockRestore();
-	});
+				expect(captured.stdout).toEqual(["hello\n"]);
+				expect(captured.stderr).toEqual(["hello\n"]);
+			}).pipe(Effect.provide(BunServices.layer)),
+		));
 });
 
 describe("resolveClipboardCommand", () => {
-	afterEach(() => {
-		resetClipboardDetectionCache();
-	});
+	for (const [input, output] of [
+		[undefined, null],
+		["", null],
+		["pbcopy", "pbcopy"],
+		["xclip -selection clipboard", "xclip -selection clipboard"],
+	] as const) {
+		it(`resolves ${JSON.stringify(input)} without spawning a probe`, () =>
+			Effect.runPromise(
+				Effect.gen(function* () {
+					expect(yield* resolveClipboardCommand(input ?? undefined)).toBe(
+						output,
+					);
+				}).pipe(Effect.provide(BunServices.layer)),
+			));
+	}
 
-	it("returns null for undefined", () => {
-		expect(resolveClipboardCommand(undefined)).toBeNull();
-	});
+	it("detects a known auto helper without executing the clipboard command", () =>
+		Effect.runPromise(
+			Effect.gen(function* () {
+				const result = yield* resolveClipboardCommand("auto");
 
-	it("returns null for empty string", () => {
-		expect(resolveClipboardCommand("")).toBeNull();
-	});
-
-	it("returns the command as-is for a non-auto string", () => {
-		expect(resolveClipboardCommand("pbcopy")).toBe("pbcopy");
-	});
-
-	it("returns the command as-is for a multi-word string", () => {
-		expect(resolveClipboardCommand("xclip -selection clipboard")).toBe(
-			"xclip -selection clipboard",
-		);
-	});
-
-	it('resolves "auto" to a detected command', () => {
-		const result = resolveClipboardCommand("auto");
-		// On macOS CI/dev this should find pbcopy; on Linux it depends.
-		// We just verify it returns a string or null (no crash).
-		expect(result === null || result.length >= 0).toBe(true);
-	});
-
-	it('caches the "auto" result on subsequent calls', () => {
-		const first = resolveClipboardCommand("auto");
-		const second = resolveClipboardCommand("auto");
-		expect(second).toBe(first);
-	});
-
-	it("resets cache when resetClipboardDetectionCache is called", () => {
-		resolveClipboardCommand("auto");
-		resetClipboardDetectionCache();
-		// After reset, the next call re-probes (should still get same result but cache was cleared)
-		const result = resolveClipboardCommand("auto");
-		expect(result === null || result.length >= 0).toBe(true);
-	});
-});
-
-describe("detectClipboardCommand", () => {
-	it("returns a string or null", () => {
-		const result = detectClipboardCommand();
-		expect(result === null || result.length >= 0).toBe(true);
-	});
-
-	it("returns a known clipboard command on macOS", () => {
-		if (process.platform !== "darwin") {
-			return; // skip on non-macOS
-		}
-		const result = detectClipboardCommand();
-		expect(result).toBe("pbcopy");
-	});
+				if (process.platform === "darwin") {
+					expect(result).toBe("pbcopy");
+				} else {
+					expect([
+						null,
+						"xclip -selection clipboard",
+						"xsel --clipboard --input",
+						"wl-copy",
+					]).toContain(result);
+				}
+			}).pipe(Effect.provide(BunServices.layer)),
+		));
 });

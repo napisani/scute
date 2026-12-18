@@ -3,16 +3,28 @@
 	"steps": [
 		{ "send_line": "export PS1=\"scute-test$ \"" },
 		{ "wait_for_prompt": true },
-		{ "send_line": "eval \"$({scute_bin} --config {config} init {shell})\"" },
+		{
+			"send_line": "eval \"$(\"{scute_bin}\" --config \"{config}\" init {shell})\""
+		},
 		{ "wait_for_prompt": true },
 		{ "clear_buffer": true },
-		{ "send_text": "ls -la" },
+		{ "send_text": "printf fixture" },
 		{ "send_keys": ["CTRL+E"] },
-		{ "wait_for_text": "Scute", "timeout": 5 },
+		{ "clear_buffer": true },
+		{ "wait_for_text": "╭" },
+		{ "wait_for_text": "leader" },
+		{ "sleep": 0.35 },
+		{ "sleep": 0.25 },
+		{ "send_text": " " },
+		{ "sleep": 0.12 },
 		{ "send_text": "q" },
-		{ "sleep": 1.0 },
-		{ "drain": true, "idle_ms": 500 },
-		{ "wait_for_prompt": true, "timeout": 5 },
+		{ "wait_for_prompt": true },
+		{ "sleep": 0.2 },
+		{ "send_keys": ["ENTER"] },
+		{ "wait_for_prompt": true },
+		{ "assert_output_contains": "fixture" },
+		{ "send_keys": ["CTRL+U"] },
+		{ "assert_file_missing": "{clipboard}" },
 		{ "send_line": "exit" }
 	]
 }

@@ -3,17 +3,27 @@
 	"steps": [
 		{ "send_line": "export PS1=\"scute-test$ \"" },
 		{ "wait_for_prompt": true },
-		{ "send_line": "eval \"$({scute_bin} --config {config} init {shell})\"" },
+		{
+			"send_line": "eval \"$(\"{scute_bin}\" --config \"{config}\" init {shell})\""
+		},
 		{ "wait_for_prompt": true },
 		{ "clear_buffer": true },
 		{ "send_text": "ls -la" },
 		{ "send_keys": ["CTRL+E"] },
-		{ "wait_for_text": "Scute Actions", "timeout": 5 },
-		{ "send_text": "1" },
-		{ "sleep": 5.0 },
-		{ "drain": true, "idle_ms": 500 },
-		{ "send_keys": ["ENTER"] },
-		{ "wait_for_prompt": true, "timeout": 15 },
+		{ "clear_buffer": true },
+		{ "wait_for_text": "╭" },
+		{ "wait_for_text": "leader" },
+		{ "sleep": 0.35 },
+		{ "sleep": 0.25 },
+		{ "send_text": " " },
+		{ "sleep": 0.12 },
+		{ "send_text": "e" },
+		{ "wait_for_text": "ls processes" },
+		{ "send_text": " " },
+		{ "sleep": 0.12 },
+		{ "send_text": "q" },
+		{ "wait_for_prompt": true },
+		{ "send_keys": ["CTRL+U"] },
 		{ "send_line": "exit" }
 	]
 }

@@ -1,4 +1,4 @@
-import { getThemeColorFor } from "../config";
+import { useViewConfig } from "../config/view";
 
 interface TokenEditorProps {
 	value: string;
@@ -7,6 +7,8 @@ interface TokenEditorProps {
 }
 
 export function TokenEditor({ value, color, onChange }: TokenEditorProps) {
+	const { theme } = useViewConfig();
+
 	return (
 		<input
 			value={value}
@@ -16,7 +18,7 @@ export function TokenEditor({ value, color, onChange }: TokenEditorProps) {
 			focused
 			width={Math.max(value.length + 2, 10)}
 			textColor={color}
-			cursorColor={getThemeColorFor("cursorColor")}
+			cursorColor={theme.cursorColor}
 			backgroundColor="transparent"
 		/>
 	);

@@ -7,8 +7,16 @@ Place high-level, command-rendered UI in `src/pages` and reusable UI building bl
 
 Hooks: use a single options object with named parameters (no positional args).
 
-Colors: all colors should be defined as part of the thme in the `src/config` module. Default colors should be selected using the catppuccin palette.
+Define theme colors in `src/config/schema.ts` using the Catppuccin palette.
 
-Environment variables: All env vars should be defined in the `src/environment` module and accesses exclusively via the `src/config` module. 
-All down stream code should use the config directly, and allow the config module to handle overrides, precedence, and defaults. 
+Define app environment variables in `src/core/environment.ts`. Read them through
+`Settings` in `src/config`; React components receive view settings only.
+
+Read `node_modules/effect/AGENTS.md` in full before writing Effect code. Keep I/O,
+validation, cancellation and lifetimes in Effect; run Effects only at Bun,
+OpenTUI, test or other host boundaries. Use Effect Schema for data contracts.
+Editor requests are owned by the terminal session's Effect Atom registry.
+
+Run the unit, eval and PTY suites with local fixtures. Do not use live provider
+credentials for routine verification.
 

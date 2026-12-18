@@ -1,97 +1,78 @@
-import { Database } from "bun:sqlite";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { SqliteClient } from "@effect/sql-sqlite-bun";
+import { Clock, Effect, Schema } from "effect";
+import { privateCacheFile } from "./private-cache";
 import type { ParsedCommand } from "./shells/common";
 
-const CACHE_DIR = path.join(os.homedir(), ".cache", "scute");
-const CACHE_PATH = path.join(CACHE_DIR, "scute.sqlite");
+const EVICTION_THRESHOLD_MS = 30 * 24 * 60 * 60 * 1000;
 
-let cacheDb: Database | null = null;
-let evictionDone = false;
+const Rows = Schema.Array(
+	Schema.Struct({ token_index: Schema.Int, description: Schema.String }),
+);
 
-const EVICTION_THRESHOLD_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+export const openDescriptionCache = Effect.fn("openDescriptionCache")(
+	function* () {
+		const filename = yield* privateCacheFile("scute.sqlite");
 
-function getDb(): Database {
-	if (cacheDb) {
-		return cacheDb;
-	}
-	fs.mkdirSync(CACHE_DIR, { recursive: true });
-	cacheDb = new Database(CACHE_PATH);
-	cacheDb.exec(`
-		CREATE TABLE IF NOT EXISTS token_descriptions (
-			command TEXT NOT NULL,
-			source_hash TEXT NOT NULL,
-			token_index INTEGER NOT NULL,
-			token_value TEXT NOT NULL,
-			description TEXT NOT NULL,
-			created_at INTEGER NOT NULL,
-			PRIMARY KEY (command, source_hash, token_index)
-		);
-	`);
-	return cacheDb;
-}
+		const sql = yield* SqliteClient.make({
+			filename,
+			disableWAL: true,
+		});
 
-export function getCachedDescriptions(
-	parsedCommand: ParsedCommand,
-	sourceHash: string,
-): string[] | null {
-	const db = getDb();
-	const query = db.query(
-		`SELECT token_index, description FROM token_descriptions
-		 WHERE command = ? AND source_hash = ?
-		 ORDER BY token_index ASC`,
-	);
-	// SAFETY: token_index and description are both declared NOT NULL in the
-	// token_descriptions table created in getDb(), and this query only selects
-	// those two columns, so bun:sqlite's untyped row shape matches exactly.
-	const rows = query.all(parsedCommand.originalCommand, sourceHash) as Array<{
-		token_index: number;
-		description: string;
-	}>;
-	if (!rows.length || rows.length !== parsedCommand.tokens.length) {
-		return null;
-	}
-	const descriptions = new Array(parsedCommand.tokens.length).fill("");
-	for (const row of rows) {
-		descriptions[row.token_index] = row.description;
-	}
-	return descriptions;
-}
+		yield* sql`CREATE TABLE IF NOT EXISTS token_descriptions (
+		command TEXT NOT NULL,
+		source_hash TEXT NOT NULL,
+		token_index INTEGER NOT NULL,
+		token_value TEXT NOT NULL,
+		description TEXT NOT NULL,
+		created_at INTEGER NOT NULL,
+		PRIMARY KEY (command, source_hash, token_index)
+	)`;
 
-export function saveDescriptions(
-	parsedCommand: ParsedCommand,
-	sourceHash: string,
-	descriptions: string[],
-): void {
-	const db = getDb();
-	if (!evictionDone) {
-		evictionDone = true;
-		db.exec(
-			`DELETE FROM token_descriptions WHERE created_at < ${Date.now() - EVICTION_THRESHOLD_MS}`,
-		);
-	}
-	const insert = db.query(
-		`INSERT OR REPLACE INTO token_descriptions
-		 (command, source_hash, token_index, token_value, description, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
-	);
-	const now = Date.now();
-	for (let i = 0; i < parsedCommand.tokens.length; i++) {
-		const tokenValue = parsedCommand.tokens[i] ?? "";
-		const description = descriptions[i] ?? "";
-		insert.run(
-			parsedCommand.originalCommand,
-			sourceHash,
-			i,
-			tokenValue,
-			description,
-			now,
-		);
-	}
-}
+		const read = Effect.fn("DescriptionCache.read")(function* (
+			parsed: ParsedCommand,
+			hash: string,
+		) {
+			const rows = yield* sql`
+			SELECT token_index, description FROM token_descriptions
+			WHERE command = ${parsed.originalCommand} AND source_hash = ${hash}
+			ORDER BY token_index ASC
+		`;
 
-export function clearCache(): void {
-	const db = getDb();
-	db.exec("DELETE FROM token_descriptions;");
-}
+			const decoded = yield* Schema.decodeUnknownEffect(Rows)(rows);
+
+			if (
+				!decoded.length ||
+				decoded.length !== parsed.tokens.length ||
+				decoded.some((row, index) => row.token_index !== index)
+			) {
+				return null;
+			}
+
+			return decoded.map((row) => row.description);
+		});
+
+		const write = Effect.fn("DescriptionCache.write")(function* (
+			parsed: ParsedCommand,
+			hash: string,
+			descriptions: string[],
+		) {
+			const now = yield* Clock.currentTimeMillis;
+			yield* sql.withTransaction(
+				Effect.gen(function* () {
+					yield* sql`DELETE FROM token_descriptions WHERE created_at < ${now - EVICTION_THRESHOLD_MS}`;
+					yield* Effect.forEach(
+						parsed.tokens,
+						(token, index) => sql`
+				INSERT OR REPLACE INTO token_descriptions
+				(command, source_hash, token_index, token_value, description, created_at)
+				VALUES (${parsed.originalCommand}, ${hash}, ${index}, ${token}, ${descriptions[index] ?? ""}, ${now})
+			`,
+						{ discard: true },
+					);
+				}),
+			);
+		});
+
+		return { read, write };
+	},
+);

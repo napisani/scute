@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { getThemeColorFor } from "../config";
+import { useViewConfig } from "../config/view";
 import {
 	buildTokenStartPositions,
 	getTokenValueLength,
@@ -25,7 +25,8 @@ export function TokenRow({
 	onTokenChange,
 	maxWidth,
 }: TokenRowProps) {
-	const descriptionColor = getThemeColorFor("tokenDescription");
+	const { theme } = useViewConfig();
+	const descriptionColor = theme.tokenDescription;
 	const selectedToken = row.find((tp) => tp.index === selectedIndex);
 
 	// Calculate connector position from the token's center in the row
@@ -39,14 +40,17 @@ export function TokenRow({
 
 	if (selectedToken?.description) {
 		const startPos = tokenStartPositions[selectedIndex];
+
 		if (startPos !== undefined) {
 			const selectedLength = getTokenValueLength(
 				selectedToken,
 				editingTokenIndex,
 				editingValue,
 			);
+
 			const boxWidth =
 				Math.max(selectedLength, selectedToken.token.value.length) + 2;
+
 			const connectorPos = startPos + Math.floor(boxWidth / 2);
 
 			descriptionElement = (

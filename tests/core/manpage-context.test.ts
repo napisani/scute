@@ -23,6 +23,7 @@ EXAMPLES
 BUGS
 there are known issues in very old environments.
 `;
+
 		const manPage: ManPage = {
 			command: "foo",
 			name: "foo - sample command",
@@ -31,6 +32,7 @@ there are known issues in very old environments.
 			parsedOptions: undefined,
 			fullText,
 		};
+
 		const tokens: ParsedToken[] = [
 			{ value: "foo", type: "command" },
 			{ value: "-a", type: "option" },

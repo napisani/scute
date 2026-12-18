@@ -3,27 +3,26 @@
 	"steps": [
 		{ "send_line": "export PS1=\"scute-test$ \"" },
 		{ "wait_for_prompt": true },
-		{ "send_line": "eval \"$({scute_bin} --config {config} init {shell})\"" },
+		{
+			"send_line": "eval \"$(\"{scute_bin}\" --config \"{config}\" init {shell})\""
+		},
 		{ "wait_for_prompt": true },
 		{ "clear_buffer": true },
 		{
-			"send_line": "{scute_bin} --config {config} build \"ls -la\""
+			"send_line": "SCUTE_OUTPUT_FILE=\"{output}\" \"{scute_bin}\" --config \"{config}\" build -- \"ls -la\""
 		},
-		{ "sleep": 2.0 },
-		{ "wait_for_text": "╭", "timeout": 10 },
-		{ "sleep": 0.5 },
+		{ "wait_for_text": "╭" },
+		{ "wait_for_text": "leader" },
+		{ "sleep": 0.25 },
 		{ "send_text": " " },
-		{ "sleep": 0.2 },
+		{ "sleep": 0.12 },
 		{ "send_text": "e" },
-		{ "sleep": 0.5 },
-		{ "wait_for_text": "Explanation", "timeout": 5 },
-		{ "wait_for_text": "Explaining", "timeout": 5 },
-		{ "wait_for_text": "command...", "timeout": 5 },
+		{ "wait_for_text": "Explaining" },
+		{ "wait_for_text": "ls processes" },
 		{ "assert_output_not_contains": "Explainingncommand..." },
-		{ "sleep": 1.0 },
-		{ "send_text": " " },
 		{ "send_keys": ["ENTER"] },
-		{ "wait_for_prompt": true, "timeout": 10 },
+		{ "wait_for_prompt": true },
+		{ "wait_for_file_contains": "{output}", "expected": "ls -la" },
 		{ "send_line": "exit" }
 	]
 }

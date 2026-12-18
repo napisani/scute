@@ -7,6 +7,7 @@ describe("resolveBuildCommand", () => {
 			hasReadlineLine: true,
 			readlineLine: "echo hello",
 		});
+
 		expect(result).toBe("git status");
 	});
 
@@ -15,6 +16,7 @@ describe("resolveBuildCommand", () => {
 			hasReadlineLine: true,
 			readlineLine: "npm run build",
 		});
+
 		expect(result).toBe("npm run build");
 	});
 
@@ -23,6 +25,7 @@ describe("resolveBuildCommand", () => {
 			hasReadlineLine: false,
 			readlineLine: null,
 		});
+
 		expect(result).toBe("");
 	});
 });

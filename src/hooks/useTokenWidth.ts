@@ -17,12 +17,15 @@ export function useTokenWidth({
 		if (!parsedTokens.length) {
 			return { typeWidth: 8, tokenWidth: 12 };
 		}
+
 		const typeLabelWidths = parsedTokens.map(
 			(token: ParsedToken) => token.type.length,
 		);
+
 		const tokenLabelWidths = parsedTokens.map(
 			(token: ParsedToken) => token.value.length,
 		);
+
 		return {
 			typeWidth: Math.max(8, ...typeLabelWidths),
 			tokenWidth: Math.max(12, ...tokenLabelWidths),

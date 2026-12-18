@@ -6,8 +6,11 @@ import type { KeyboardHandler, KeyboardKey } from "../../src/hooks/useVimMode";
 
 // Set up JSDOM before importing React
 const dom = new JSDOM("<!DOCTYPE html><html><body></body></html>");
+
 global.document = dom.window.document;
+
 const domWindow: unknown = dom.window;
+
 // SAFETY: jsdom's Window is a structural superset of the DOM globals the React
 // testing utilities expect; this is the standard jsdom-in-Node bootstrap used to
 // give hook tests a browser-like global scope.
@@ -19,6 +22,7 @@ let latestHandlers: KeyboardHandler[] = [];
 
 const mockUseKeyboard = (handler: KeyboardHandler) => {
 	latestHandlers.push(handler);
+
 	// Only keep the last 2 handlers to avoid stale handlers from previous renders
 	if (latestHandlers.length > 2) {
 		latestHandlers = latestHandlers.slice(-2);
@@ -36,6 +40,7 @@ const simulateKey = (
 		preventDefault: () => {},
 		...overrides,
 	};
+
 	// Call only the most recent handlers
 	latestHandlers.forEach((handler) => {
 		handler(key);
@@ -201,6 +206,7 @@ describe("useVimMode", () => {
 
 		it("saves edit on Enter via updateEditingValue then Enter", () => {
 			let capturedEdit: { index: number; value: string } | undefined;
+
 			const onTokenEdit = (tokenIndex: number, newValue: string) => {
 				capturedEdit = { index: tokenIndex, value: newValue };
 			};
@@ -232,6 +238,7 @@ describe("useVimMode", () => {
 
 		it("discards edit on Escape", () => {
 			let capturedEdit: { index: number; value: string } | undefined;
+
 			const onTokenEdit = (tokenIndex: number, newValue: string) => {
 				capturedEdit = { index: tokenIndex, value: newValue };
 			};
@@ -263,6 +270,7 @@ describe("useVimMode", () => {
 		it("calls onTokenDelete with the selected token index", () => {
 			let capturedIndex: number | undefined;
 			let capturedDeleteToEnd: boolean | undefined;
+
 			const onTokenDelete = (options: {
 				tokenIndex: number;
 				deleteToEnd: boolean;
@@ -285,6 +293,7 @@ describe("useVimMode", () => {
 		it("deletes the correct token after navigating", () => {
 			let capturedIndex: number | undefined;
 			let capturedDeleteToEnd: boolean | undefined;
+
 			const onTokenDelete = (options: {
 				tokenIndex: number;
 				deleteToEnd: boolean;
@@ -321,6 +330,7 @@ describe("useVimMode", () => {
 
 		it("does not trigger delete with ctrl+d", () => {
 			let wasCalled = false;
+
 			const onTokenDelete = (_options: {
 				tokenIndex: number;
 				deleteToEnd: boolean;
@@ -339,6 +349,7 @@ describe("useVimMode", () => {
 
 		it("does not trigger delete in insert mode", () => {
 			let wasCalled = false;
+
 			const onTokenDelete = (_options: {
 				tokenIndex: number;
 				deleteToEnd: boolean;
@@ -365,6 +376,7 @@ describe("useVimMode", () => {
 		it("calls onTokenDelete with deleteToEnd", () => {
 			let capturedIndex: number | undefined;
 			let capturedDeleteToEnd: boolean | undefined;
+
 			const onTokenDelete = (options: {
 				tokenIndex: number;
 				deleteToEnd: boolean;
@@ -420,9 +432,11 @@ describe("useVimMode", () => {
 
 		it("saves edit via updateEditingValue then Enter", () => {
 			let capturedEdit: { index: number; value: string } | undefined;
+
 			const onTokenEdit = (tokenIndex: number, newValue: string) => {
 				capturedEdit = { index: tokenIndex, value: newValue };
 			};
+
 			const { result } = renderVimMode({ onTokenEdit });
 
 			act(() => {
@@ -466,9 +480,11 @@ describe("useVimMode", () => {
 
 		it("saves appended text correctly", () => {
 			let capturedEdit: { index: number; value: string } | undefined;
+
 			const onTokenEdit = (tokenIndex: number, newValue: string) => {
 				capturedEdit = { index: tokenIndex, value: newValue };
 			};
+
 			const { result } = renderVimMode({ onTokenEdit });
 
 			act(() => {
@@ -520,6 +536,7 @@ describe("useVimMode", () => {
 				{ value: "ls", type: "command" },
 				{ value: "-la", type: "option" },
 			];
+
 			rerender({ tokens: nextTokens });
 
 			expect(result.current.mode).toBe("normal");
@@ -533,6 +550,7 @@ describe("useVimMode", () => {
 	describe("complex editing with pipes", () => {
 		it("handles multi-token edits via updateEditingValue", () => {
 			let capturedEdit: { index: number; value: string } | undefined;
+
 			const onTokenEdit = (tokenIndex: number, newValue: string) => {
 				capturedEdit = { index: tokenIndex, value: newValue };
 			};
@@ -618,6 +636,7 @@ describe("useVimMode", () => {
 	describe("explain command", () => {
 		it("does not call loadDescriptions without leader", () => {
 			let wasCalled = false;
+
 			const loadDescriptions = () => {
 				wasCalled = true;
 			};
@@ -635,6 +654,7 @@ describe("useVimMode", () => {
 
 		it("calls loadDescriptions when leader+e is pressed", () => {
 			let wasCalled = false;
+
 			const loadDescriptions = () => {
 				wasCalled = true;
 			};
@@ -872,6 +892,7 @@ describe("useVimMode", () => {
 
 		it("calls onSuggestSubmit on Enter with non-empty prompt", () => {
 			let capturedPrompt: string | undefined;
+
 			const { result } = renderVimMode({
 				onSuggestSubmit: (prompt) => {
 					capturedPrompt = prompt;
@@ -897,6 +918,7 @@ describe("useVimMode", () => {
 
 		it("does not call onSuggestSubmit on Enter with empty prompt", () => {
 			let wasCalled = false;
+
 			const { result } = renderVimMode({
 				onSuggestSubmit: () => {
 					wasCalled = true;
@@ -919,6 +941,7 @@ describe("useVimMode", () => {
 
 		it("resets suggest state when tokens change", () => {
 			const initialTokens = mockTokens;
+
 			const { result, rerender } = renderHook(
 				({ tokens }: { tokens: ParsedToken[] }) =>
 					useVimMode({
@@ -945,6 +968,7 @@ describe("useVimMode", () => {
 			const updatedTokens: ParsedToken[] = [
 				{ value: "printf", type: "command" },
 			];
+
 			rerender({ tokens: updatedTokens });
 
 			expect(result.current.mode).toBe("normal");
@@ -1027,6 +1051,7 @@ describe("useVimMode", () => {
 
 		it("calls onGenerateSubmit on Enter with non-empty prompt", () => {
 			let capturedPrompt: string | undefined;
+
 			const { result } = renderVimMode({
 				onGenerateSubmit: (prompt) => {
 					capturedPrompt = prompt;
@@ -1052,6 +1077,7 @@ describe("useVimMode", () => {
 
 		it("does not call onGenerateSubmit on Enter with empty prompt", () => {
 			let wasCalled = false;
+
 			const { result } = renderVimMode({
 				onGenerateSubmit: () => {
 					wasCalled = true;
@@ -1074,6 +1100,7 @@ describe("useVimMode", () => {
 
 		it("resets generate state when tokens change", () => {
 			const initialTokens = mockTokens;
+
 			const { result, rerender } = renderHook(
 				({ tokens }: { tokens: ParsedToken[] }) =>
 					useVimMode({
@@ -1100,6 +1127,7 @@ describe("useVimMode", () => {
 			const updatedTokens: ParsedToken[] = [
 				{ value: "printf", type: "command" },
 			];
+
 			rerender({ tokens: updatedTokens });
 
 			expect(result.current.mode).toBe("normal");
@@ -1142,6 +1170,7 @@ describe("useVimMode", () => {
 
 	it("retains current view mode when tokens change", () => {
 		const initialTokens = mockTokens;
+
 		const { result, rerender } = renderHook(
 			({ tokens }: { tokens: ParsedToken[] }) =>
 				useVimMode({

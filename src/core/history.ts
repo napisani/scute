@@ -1,118 +1,93 @@
-import { spawnSync } from "node:child_process";
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { getConfigSnapshot } from "../config";
+import { Effect, FileSystem, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { getShellHistoryFilePath, Settings } from "../config";
 import { logDebug } from "./logger";
-import { getShellHistoryFilePath } from "./shells";
 
-const MAX_HISTORY_BYTES = 64 * 1024;
+const MAX_HISTORY_BYTES = 64n * 1024n;
 
-/**
- * Strips zsh extended-history metadata from a line.
- * Extended format looks like: `: 1234567890:0;actual command`
- */
 function stripZshExtendedPrefix(line: string): string {
-	const match = line.match(/^: \d+:\d+;(.*)$/);
-	return match?.[1] ?? line;
-}
-
-function normalizeFileHistoryLine(line: string): string | null {
-	const trimmed = line.trim();
-	if (!trimmed.length) {
-		return null;
-	}
-	const withoutZshMeta = stripZshExtendedPrefix(trimmed);
-	return withoutZshMeta.trim() || null;
-}
-
-function normalizeCommandHistoryLine(line: string): string | null {
-	const trimmed = line.trim();
-	if (!trimmed.length) {
-		return null;
-	}
-	const withoutZshMeta = stripZshExtendedPrefix(trimmed);
-	const withoutNumber = withoutZshMeta.replace(/^\d+\s+/, "");
-	return withoutNumber.trim() || null;
+	return line.match(/^: \d+:\d+;(.*)$/)?.[1] ?? line;
 }
 
 export function parseHistoryFile(output: string): string[] {
-	return output
-		.split(/\r?\n/)
-		.map((line) => normalizeFileHistoryLine(line))
-		.filter((line): line is string => Boolean(line && line.length > 0));
+	return output.split(/\r?\n/).flatMap((line) => {
+		const command = stripZshExtendedPrefix(line.trim()).trim();
+
+		return command ? [command] : [];
+	});
 }
 
 export function parseHistoryOutput(output: string): string[] {
-	return output
-		.split(/\r?\n/)
-		.map((line) => normalizeCommandHistoryLine(line))
-		.filter((line): line is string => Boolean(line && line.length > 0));
-}
+	return parseHistoryFile(output).flatMap((line) => {
+		const command = line.replace(/^\d+\s+/, "").trim();
 
-function readFileTail(filePath: string): string {
-	const fd = openSync(filePath, "r");
-	try {
-		const stat = fstatSync(fd);
-		const fileSize = stat.size;
-		if (fileSize === 0) {
-			return "";
-		}
-		const readSize = Math.min(fileSize, MAX_HISTORY_BYTES);
-		const offset = Math.max(0, fileSize - readSize);
-		const buffer = Buffer.alloc(readSize);
-		readSync(fd, buffer, 0, readSize, offset);
-		let content = buffer.toString("utf8");
-		// If we didn't read from the start, discard the first partial line
-		if (offset > 0) {
-			const firstNewline = content.indexOf("\n");
-			if (firstNewline !== -1) {
-				content = content.slice(firstNewline + 1);
-			}
-		}
-		return content;
-	} finally {
-		closeSync(fd);
-	}
-}
-
-function fetchHistoryFromFile(): string[] {
-	const filePath = getShellHistoryFilePath();
-	if (!filePath) {
-		logDebug("history: no history file path for current shell");
-		return [];
-	}
-	try {
-		const content = readFileTail(filePath);
-		return parseHistoryFile(content);
-	} catch (err: unknown) {
-		const message = err instanceof Error ? err.message : String(err);
-		logDebug(`history: failed to read ${filePath}: ${message}`);
-		return [];
-	}
-}
-
-function fetchHistoryFromCommand(command: string): string[] {
-	const result = spawnSync(command, {
-		encoding: "utf8",
-		shell: true,
-		timeout: 5000,
+		return command ? [command] : [];
 	});
-	if (result.error) {
-		logDebug(`history: command failed: ${result.error.message}`);
-		return [];
-	}
-	if (result.status !== 0) {
-		logDebug(
-			`history: command exited with status ${result.status}: ${result.stderr ?? ""}`,
+}
+
+const readHistoryTail = Effect.fn("readHistoryTail")(function* (
+	filePath: string,
+) {
+	const fs = yield* FileSystem.FileSystem;
+	const file = yield* fs.open(filePath, { flag: "r" });
+	const { size } = yield* file.stat;
+	const offset = size > MAX_HISTORY_BYTES ? size - MAX_HISTORY_BYTES : 0n;
+
+	yield* file.seek(offset, "start");
+	const data = yield* file.readAlloc(Number(size - offset));
+	const content = new TextDecoder().decode(data.valueOrUndefined);
+	const firstNewline = content.indexOf("\n");
+
+	return offset > 0n && firstNewline >= 0
+		? content.slice(firstNewline + 1)
+		: content;
+}, Effect.scoped);
+
+const fetchHistoryFromCommand = Effect.fn("fetchHistoryFromCommand")(
+	function* (command: string) {
+		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+		const child = yield* spawner.spawn(
+			ChildProcess.make(command, {
+				shell: true,
+				stderr: "ignore",
+				forceKillAfter: "500 millis",
+			}),
+		);
+
+		const output = yield* Stream.mkString(Stream.decodeText(child.stdout));
+		const status = yield* child.exitCode;
+
+		if (status !== 0) {
+			yield* logDebug(`history: command exited with status ${status}`);
+		}
+
+		return parseHistoryOutput(output);
+	},
+	Effect.scoped,
+	Effect.timeout("5 seconds"),
+);
+
+export const fetchShellHistory = Effect.fn("fetchShellHistory")(function* () {
+	const settings = yield* Settings;
+	const command = settings.config.historyCommand;
+
+	if (command?.trim()) {
+		return yield* fetchHistoryFromCommand(command).pipe(
+			Effect.catch(() => Effect.as(logDebug("history: command failed"), [])),
 		);
 	}
-	const stdout = result.stdout ?? "";
-	return parseHistoryOutput(stdout);
-}
 
-export function fetchShellHistory(): string[] {
-	const historyCommand = getConfigSnapshot().historyCommand;
-	if (historyCommand && historyCommand.trim().length) {
-		return fetchHistoryFromCommand(historyCommand);
+	const file = getShellHistoryFilePath(settings);
+
+	if (!file) {
+		return [];
 	}
-	return fetchHistoryFromFile();
-}
+
+	return yield* readHistoryTail(file).pipe(
+		Effect.map(parseHistoryFile),
+		Effect.catch(() =>
+			Effect.as(logDebug("history: could not read history file"), []),
+		),
+	);
+});

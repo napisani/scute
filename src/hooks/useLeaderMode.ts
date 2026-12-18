@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
-import { getLeaderKey, getLeaderKeybindings } from "../config";
-import { logTrace } from "../core/logger";
+import { useCallback, useRef, useState } from "react";
+import { getLeaderKey, getLeaderKeys, useViewConfig } from "../config/view";
+import type { TracePayload } from "../core/logger";
 import {
 	hasModifierKey,
 	type KeyboardKey,
@@ -9,6 +9,7 @@ import {
 import type { ViewMode } from "./useVimMode";
 
 export interface UseLeaderModeOptions {
+	trace?: (event: string, payload: TracePayload) => void;
 	viewMode: ViewMode;
 	setViewMode: (mode: ViewMode) => void;
 	loadDescriptions: () => void;
@@ -32,71 +33,93 @@ export function useLeaderMode({
 	onSuggest,
 	onGenerate,
 	onHistory,
+	trace,
 }: UseLeaderModeOptions): LeaderModeState {
+	const config = useViewConfig();
 	const [leaderActive, setLeaderActive] = useState(false);
-	const leaderKeys = useMemo(() => getLeaderKey(), []);
-	const toggleViewKeys = useMemo(() => getLeaderKeybindings("toggleView"), []);
-	const explainKeys = useMemo(() => getLeaderKeybindings("explain"), []);
-	const quitKeys = useMemo(() => getLeaderKeybindings("quit"), []);
-	const submitKeys = useMemo(() => getLeaderKeybindings("submit"), []);
-	const suggestKeys = useMemo(() => getLeaderKeybindings("suggest"), []);
-	const generateKeys = useMemo(() => getLeaderKeybindings("generate"), []);
-	const historyKeys = useMemo(() => getLeaderKeybindings("history"), []);
+	const leaderPending = useRef(false);
+	const leaderKeys = getLeaderKey(config);
+	const toggleViewKeys = getLeaderKeys(config, "toggleView");
+	const explainKeys = getLeaderKeys(config, "explain");
+	const quitKeys = getLeaderKeys(config, "quit");
+	const submitKeys = getLeaderKeys(config, "submit");
+	const suggestKeys = getLeaderKeys(config, "suggest");
+	const generateKeys = getLeaderKeys(config, "generate");
+	const historyKeys = getLeaderKeys(config, "history");
 
 	const resetLeader = useCallback(() => {
+		leaderPending.current = false;
 		setLeaderActive(false);
 	}, []);
 
 	const handleLeaderKey = useCallback(
 		(key: KeyboardKey) => {
 			const keyId = normalizeKeyId(key);
+			const traceLeader = (event: string) => trace?.(event, { via: "leader" });
 
-			if (leaderActive) {
-				setLeaderActive(false);
+			if (leaderPending.current) {
+				resetLeader();
+
 				if (keyId === "escape") {
 					return true;
 				}
+
 				if (hasModifierKey(key)) {
 					return true;
 				}
+
 				if (toggleViewKeys.includes(keyId)) {
 					const nextMode = viewMode === "list" ? "annotated" : "list";
-					logTrace("vim:toggleView", {
+					trace?.("vim:toggleView", {
 						from: viewMode,
 						to: nextMode,
 						via: "leader",
 					});
 					setViewMode(nextMode);
+
 					return true;
 				}
+
 				if (explainKeys.includes(keyId)) {
-					logTrace("vim:loadDescriptions", { via: "leader" });
+					traceLeader("vim:loadDescriptions");
 					loadDescriptions();
+
 					return true;
 				}
+
 				if (quitKeys.includes(keyId)) {
 					onExit?.(false);
+
 					return true;
 				}
+
 				if (submitKeys.includes(keyId)) {
 					onExit?.(true);
+
 					return true;
 				}
+
 				if (suggestKeys.includes(keyId)) {
-					logTrace("vim:suggest:enter", { via: "leader" });
+					traceLeader("vim:suggest:enter");
 					onSuggest?.();
+
 					return true;
 				}
+
 				if (generateKeys.includes(keyId)) {
-					logTrace("vim:generate:enter", { via: "leader" });
+					traceLeader("vim:generate:enter");
 					onGenerate?.();
+
 					return true;
 				}
+
 				if (historyKeys.includes(keyId)) {
-					logTrace("vim:history:enter", { via: "leader" });
+					traceLeader("vim:history:enter");
 					onHistory?.();
+
 					return true;
 				}
+
 				return true;
 			}
 
@@ -105,7 +128,10 @@ export function useLeaderMode({
 			}
 
 			if (leaderKeys.includes(keyId)) {
+				// Multiple terminal key events can arrive before React commits.
+				leaderPending.current = true;
 				setLeaderActive(true);
+
 				return true;
 			}
 
@@ -115,7 +141,7 @@ export function useLeaderMode({
 			explainKeys,
 			generateKeys,
 			historyKeys,
-			leaderActive,
+			resetLeader,
 			leaderKeys,
 			loadDescriptions,
 			onExit,
@@ -128,6 +154,7 @@ export function useLeaderMode({
 			setViewMode,
 			toggleViewKeys,
 			viewMode,
+			trace,
 		],
 	);
 

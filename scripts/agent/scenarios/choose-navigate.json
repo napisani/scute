@@ -3,28 +3,34 @@
 	"steps": [
 		{ "send_line": "export PS1=\"scute-test$ \"" },
 		{ "wait_for_prompt": true },
-		{ "send_line": "eval \"$({scute_bin} --config {config} init {shell})\"" },
+		{
+			"send_line": "eval \"$(\"{scute_bin}\" --config \"{config}\" init {shell})\""
+		},
 		{ "wait_for_prompt": true },
 		{ "clear_buffer": true },
 		{
-			"send_line": "{scute_bin} --config {config} choose \"ls -la /tmp\" 5"
+			"send_line": "SCUTE_OUTPUT_FILE=\"{output}\" \"{scute_bin}\" --config \"{config}\" build -- \"ls -la /tmp\""
 		},
-		{ "wait_for_text": "Scute", "timeout": 5 },
-		{ "send_keys": ["DOWN"] },
-		{ "sleep": 0.1 },
-		{ "send_keys": ["DOWN"] },
-		{ "sleep": 0.1 },
-		{ "send_keys": ["DOWN"] },
-		{ "sleep": 0.1 },
-		{ "send_keys": ["UP"] },
-		{ "sleep": 0.1 },
-		{ "send_keys": ["UP"] },
-		{ "sleep": 0.1 },
-		{ "send_keys": ["UP"] },
-		{ "sleep": 0.1 },
+		{ "wait_for_text": "╭" },
+		{ "wait_for_text": "leader" },
+		{ "sleep": 0.25 },
+		{ "send_text": " " },
+		{ "sleep": 0.12 },
+		{ "send_text": "m" },
+		{ "wait_for_text": "j/k: move" },
+		{ "send_text": "j" },
+		{ "sleep": 0.3 },
+		{ "send_text": "c" },
+		{ "wait_for_text": "-- INSERT --" },
+		{ "sleep": 0.2 },
+		{ "send_text": "-l" },
+		{ "sleep": 0.2 },
 		{ "send_keys": ["ENTER"] },
-		{ "wait_for_prompt": true, "timeout": 15 },
-		{ "assert_output_contains": "ls" },
+		{ "clear_buffer": true },
+		{ "send_keys": ["ENTER"] },
+		{ "wait_for_text": "Copied to clipboard!" },
+		{ "wait_for_prompt": true },
+		{ "wait_for_file_contains": "{output}", "expected": "ls -l /tmp" },
 		{ "send_line": "exit" }
 	]
 }

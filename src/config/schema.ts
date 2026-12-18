@@ -1,234 +1,184 @@
-import { z } from "zod";
+import { Effect, Schema } from "effect";
 import {
 	DEFAULT_MAX_TOKENS,
-	DEFAULT_MODEL,
-	DEFAULT_PROVIDER,
 	DEFAULT_TEMPERATURE,
 	SUPPORTED_PROVIDERS,
 } from "../core/constants";
-import { getEnv } from "../core/environment";
 
-function isSupportedProviderName(
-	value: string,
-): value is (typeof SUPPORTED_PROVIDERS)[number] {
-	return SUPPORTED_PROVIDERS.some((provider) => provider === value);
-}
+export const ProviderName = Schema.Literals(SUPPORTED_PROVIDERS);
 
-function resolveDefaultProvider(): (typeof SUPPORTED_PROVIDERS)[number] {
-	const envDefaultProvider = getEnv("SCUTE_DEFAULT_PROVIDER");
-	if (envDefaultProvider && isSupportedProviderName(envDefaultProvider)) {
-		return envDefaultProvider;
-	}
-	return DEFAULT_PROVIDER;
-}
-
-function resolveDefaultModel(): string {
-	const envDefaultModel = getEnv("SCUTE_DEFAULT_MODEL");
-	return envDefaultModel ?? DEFAULT_MODEL;
-}
-
-const resolvedDefaultProvider = resolveDefaultProvider();
-const resolvedDefaultModel = resolveDefaultModel();
-
-export const ProviderSchema = z.object({
-	name: z.enum(SUPPORTED_PROVIDERS),
-	apiKey: z.string().optional(),
-	baseUrl: z.string().optional(),
+const Provider = Schema.Struct({
+	name: ProviderName,
+	apiKey: Schema.optional(Schema.RedactedFromValue(Schema.String)),
+	baseUrl: Schema.optional(Schema.String),
 });
 
-export type ProviderConfig = z.infer<typeof ProviderSchema>;
-
-export const PromptDefaultsSchema = z.object({
-	provider: z.enum(SUPPORTED_PROVIDERS).default(resolvedDefaultProvider),
-	model: z.string().default(resolvedDefaultModel),
-	temperature: z.number().default(DEFAULT_TEMPERATURE),
-	maxTokens: z.number().default(DEFAULT_MAX_TOKENS),
-	userPrompt: z.string().optional(),
-	systemPromptOverride: z.string().optional(),
+const Prompt = Schema.Struct({
+	provider: Schema.optional(ProviderName),
+	model: Schema.optional(Schema.String),
+	temperature: Schema.Number.check(Schema.isFinite()).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_TEMPERATURE)),
+	),
+	maxTokens: Schema.Number.check(Schema.isFinite()).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(DEFAULT_MAX_TOKENS)),
+	),
+	userPrompt: Schema.optional(Schema.String),
+	systemPromptOverride: Schema.optional(Schema.String),
 });
 
-export const PromptOverridesSchema = z
-	.object({
-		provider: z.enum(SUPPORTED_PROVIDERS).optional(),
-		model: z.string().optional(),
-		temperature: z.number().optional(),
-		maxTokens: z.number().optional(),
-		userPrompt: z.string().optional(),
-		systemPromptOverride: z.string().optional(),
-	})
-	.default({});
+const PromptOverride = Schema.Struct({
+	provider: Schema.optional(ProviderName),
+	model: Schema.optional(Schema.String),
+	temperature: Schema.optional(Schema.Number.check(Schema.isFinite())),
+	maxTokens: Schema.optional(Schema.Number.check(Schema.isFinite())),
+	userPrompt: Schema.optional(Schema.String),
+	systemPromptOverride: Schema.optional(Schema.String),
+}).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})));
 
-export type PromptDefaultsConfig = z.infer<typeof PromptDefaultsSchema>;
-export type PromptOverridesConfig = z.infer<typeof PromptOverridesSchema>;
-export type PromptConfig = PromptDefaultsConfig;
+export const defaultNormalKeybindings = {
+	up: ["up"],
+	down: ["down"],
+	left: ["left", "h"],
+	right: ["right", "l"],
+	wordForward: ["w"],
+	wordBackward: ["b"],
+	lineStart: ["0", "^"],
+	lineEnd: ["$"],
+	firstToken: ["g"],
+	lastToken: ["G"],
+	appendLine: ["A"],
+	insert: ["i"],
+	append: ["a"],
+	change: ["c"],
+	delete: ["d"],
+	deleteLine: ["D"],
+	exitInsert: ["escape"],
+	save: ["return"],
+};
 
-export const NormalKeybindingsSchema = z
-	.object({
-		up: z.array(z.string()).default(["up"]),
-		down: z.array(z.string()).default(["down"]),
-		left: z.array(z.string()).default(["left", "h"]),
-		right: z.array(z.string()).default(["right", "l"]),
-		wordForward: z.array(z.string()).default(["w"]),
-		wordBackward: z.array(z.string()).default(["b"]),
-		lineStart: z.array(z.string()).default(["0", "^"]),
-		lineEnd: z.array(z.string()).default(["$"]),
-		firstToken: z.array(z.string()).default(["g"]),
-		lastToken: z.array(z.string()).default(["G"]),
-		appendLine: z.array(z.string()).default(["A"]),
-		insert: z.array(z.string()).default(["i"]),
-		append: z.array(z.string()).default(["a"]),
-		change: z.array(z.string()).default(["c"]),
-		delete: z.array(z.string()).default(["d"]),
-		deleteLine: z.array(z.string()).default(["D"]),
-		exitInsert: z.array(z.string()).default(["escape"]),
-		save: z.array(z.string()).default(["return"]),
-	})
-	.default({
-		up: ["up"],
-		down: ["down"],
-		left: ["left", "h"],
-		right: ["right", "l"],
-		wordForward: ["w"],
-		wordBackward: ["b"],
-		lineStart: ["0", "^"],
-		lineEnd: ["$"],
-		firstToken: ["g"],
-		lastToken: ["G"],
-		appendLine: ["A"],
-		insert: ["i"],
-		append: ["a"],
-		change: ["c"],
-		delete: ["d"],
-		deleteLine: ["D"],
-		exitInsert: ["escape"],
-		save: ["return"],
-	});
+export const defaultLeaderKeybindings = {
+	explain: ["e"],
+	toggleView: ["m"],
+	quit: ["q"],
+	submit: ["return"],
+	suggest: ["s"],
+	generate: ["g"],
+	history: ["r"],
+};
 
-export const LeaderKeybindingsSchema = z
-	.object({
-		explain: z.array(z.string()).default(["e"]),
-		toggleView: z.array(z.string()).default(["m"]),
-		quit: z.array(z.string()).default(["q"]),
-		submit: z.array(z.string()).default(["return"]),
-		suggest: z.array(z.string()).default(["s"]),
-		generate: z.array(z.string()).default(["g"]),
-		history: z.array(z.string()).default(["r"]),
-	})
-	.default({
-		explain: ["e"],
-		toggleView: ["m"],
-		quit: ["q"],
-		submit: ["return"],
-		suggest: ["s"],
-		generate: ["g"],
-		history: ["r"],
-	});
+function keys(fallback: readonly string[]) {
+	return Schema.Array(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(fallback)),
+	);
+}
 
-export const TokenColorsSchema = z
-	.object({
-		command: z.string().default("#A6E3A1"),
-		option: z.string().default("#FAB387"),
-		argument: z.string().default("#89B4FA"),
-		assignment: z.string().default("#CBA6F7"),
-		pipe: z.string().default("#94E2D5"),
-		controlOperator: z.string().default("#F38BA8"),
-		redirect: z.string().default("#CDD6F4"),
-		unknown: z.string().default("#6C7086"),
-	})
-	.default({
-		command: "#A6E3A1",
-		option: "#FAB387",
-		argument: "#89B4FA",
-		assignment: "#CBA6F7",
-		pipe: "#94E2D5",
-		controlOperator: "#F38BA8",
-		redirect: "#CDD6F4",
-		unknown: "#6C7086",
-	});
+const NormalKeybindings = Schema.Struct({
+	up: keys(defaultNormalKeybindings.up),
+	down: keys(defaultNormalKeybindings.down),
+	left: keys(defaultNormalKeybindings.left),
+	right: keys(defaultNormalKeybindings.right),
+	wordForward: keys(defaultNormalKeybindings.wordForward),
+	wordBackward: keys(defaultNormalKeybindings.wordBackward),
+	lineStart: keys(defaultNormalKeybindings.lineStart),
+	lineEnd: keys(defaultNormalKeybindings.lineEnd),
+	firstToken: keys(defaultNormalKeybindings.firstToken),
+	lastToken: keys(defaultNormalKeybindings.lastToken),
+	appendLine: keys(defaultNormalKeybindings.appendLine),
+	insert: keys(defaultNormalKeybindings.insert),
+	append: keys(defaultNormalKeybindings.append),
+	change: keys(defaultNormalKeybindings.change),
+	delete: keys(defaultNormalKeybindings.delete),
+	deleteLine: keys(defaultNormalKeybindings.deleteLine),
+	exitInsert: keys(defaultNormalKeybindings.exitInsert),
+	save: keys(defaultNormalKeybindings.save),
+}).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})));
 
-export type TokenColorsConfig = z.infer<typeof TokenColorsSchema>;
+const LeaderKeybindings = Schema.Struct({
+	explain: keys(defaultLeaderKeybindings.explain),
+	toggleView: keys(defaultLeaderKeybindings.toggleView),
+	quit: keys(defaultLeaderKeybindings.quit),
+	submit: keys(defaultLeaderKeybindings.submit),
+	suggest: keys(defaultLeaderKeybindings.suggest),
+	generate: keys(defaultLeaderKeybindings.generate),
+	history: keys(defaultLeaderKeybindings.history),
+}).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})));
 
-export const ThemeSchema = z
-	.object({
-		tokenColors: TokenColorsSchema,
-		tokenDescription: z.string().default("#CDD6F4"),
-		markerColor: z.string().default("#CDD6F4"),
-		modeInsertColor: z.string().default("#A6E3A1"),
-		modeNormalColor: z.string().default("#6C7086"),
-		errorColor: z.string().default("#F38BA8"),
-		hintLabelColor: z.string().default("#6C7086"),
-		cursorColor: z.string().default("#F5E0DC"),
-	})
-	.default({
-		tokenColors: {
-			command: "#A6E3A1",
-			option: "#FAB387",
-			argument: "#89B4FA",
-			assignment: "#CBA6F7",
-			pipe: "#94E2D5",
-			controlOperator: "#F38BA8",
-			redirect: "#CDD6F4",
-			unknown: "#6C7086",
-		},
-		tokenDescription: "#CDD6F4",
-		markerColor: "#CDD6F4",
-		modeInsertColor: "#A6E3A1",
-		modeNormalColor: "#6C7086",
-		errorColor: "#F38BA8",
-		hintLabelColor: "#6C7086",
-		cursorColor: "#F5E0DC",
-	});
+const TokenColors = Schema.Struct({
+	command: color("#A6E3A1"),
+	option: color("#FAB387"),
+	argument: color("#89B4FA"),
+	assignment: color("#CBA6F7"),
+	pipe: color("#94E2D5"),
+	controlOperator: color("#F38BA8"),
+	redirect: color("#CDD6F4"),
+	unknown: color("#6C7086"),
+}).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})));
 
-export type ThemeConfig = z.infer<typeof ThemeSchema>;
+function color(fallback: string) {
+	return Schema.String.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(fallback)),
+	);
+}
 
-export type NormalKeybindingsConfig = z.infer<typeof NormalKeybindingsSchema>;
-export type LeaderKeybindingsConfig = z.infer<typeof LeaderKeybindingsSchema>;
+const Theme = Schema.Struct({
+	tokenColors: TokenColors,
+	tokenDescription: color("#CDD6F4"),
+	markerColor: color("#CDD6F4"),
+	modeInsertColor: color("#A6E3A1"),
+	modeNormalColor: color("#6C7086"),
+	errorColor: color("#F38BA8"),
+	hintLabelColor: color("#6C7086"),
+	cursorColor: color("#F5E0DC"),
+}).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})));
 
 export const ShellKeybindingActions = ["build"] as const;
+
 export type ShellKeybindingAction = (typeof ShellKeybindingActions)[number];
 
-function buildDefaultPromptDefaults() {
-	return {
-		provider: resolvedDefaultProvider,
-		model: resolvedDefaultModel,
-		temperature: DEFAULT_TEMPERATURE,
-		maxTokens: DEFAULT_MAX_TOKENS,
-	};
-}
+const NonEmptyKey = Schema.String.check(Schema.isMinLength(1));
+export const defaultShellBuildKeys = ["Ctrl+E"];
 
-export const ConfigSchema = z.object({
-	viewMode: z.enum(["horizontal", "vertical"]).default("horizontal"),
-	clipboardCommand: z.string().optional(),
-	historyCommand: z.string().optional(),
-	providers: z.array(ProviderSchema).default([]),
-	normalKeybindings: NormalKeybindingsSchema,
-	leaderKeybindings: LeaderKeybindingsSchema,
-	leaderKey: z.array(z.string()).default(["space"]),
-	theme: ThemeSchema,
-	shellKeybindings: z
-		.object({
-			build: z
-				.union([z.string().min(1), z.array(z.string().min(1))])
-				.optional(),
-		})
-		.default({
-			build: ["Ctrl+E"],
-		}),
-	promptDefaults: PromptDefaultsSchema.default(buildDefaultPromptDefaults()),
-	prompts: z
-		.object({
-			explain: PromptOverridesSchema.default({}),
-			suggest: PromptOverridesSchema.default({}),
-			generate: PromptOverridesSchema.default({}),
-			describeTokens: PromptOverridesSchema.default({}),
-		})
-		.default({
-			explain: {},
-			suggest: {},
-			generate: {},
-			describeTokens: {},
-		}),
+export const ConfigSchema = Schema.Struct({
+	viewMode: Schema.Literals(["horizontal", "vertical"]).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed("horizontal")),
+	),
+	clipboardCommand: Schema.optional(Schema.String),
+	historyCommand: Schema.optional(Schema.String),
+	providers: Schema.Array(Provider).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([])),
+	),
+	normalKeybindings: NormalKeybindings,
+	leaderKeybindings: LeaderKeybindings,
+	leaderKey: keys(["space"]),
+	theme: Theme,
+	shellKeybindings: Schema.Struct({
+		build: Schema.optional(
+			Schema.Union([NonEmptyKey, Schema.Array(NonEmptyKey)]),
+		),
+	}).pipe(
+		Schema.withDecodingDefaultKey(
+			Effect.succeed({ build: defaultShellBuildKeys }),
+		),
+	),
+	promptDefaults: Prompt.pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed({})),
+	),
+	prompts: Schema.Struct({
+		explain: PromptOverride,
+		suggest: PromptOverride,
+		generate: PromptOverride,
+		describeTokens: PromptOverride,
+	}).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
 });
-export type PromptName = keyof z.infer<typeof ConfigSchema>["prompts"];
 
-export type Config = z.infer<typeof ConfigSchema>;
+export type Config = typeof ConfigSchema.Type;
+
+export type PromptName = keyof Config["prompts"];
+
+export type ProviderConfig = Config["providers"][number];
+
+export type NormalKeybindingAction = keyof Config["normalKeybindings"];
+
+export type LeaderKeybindingAction = keyof Config["leaderKeybindings"];
+
+export type ThemeColorAttribute = Exclude<keyof Config["theme"], "tokenColors">;

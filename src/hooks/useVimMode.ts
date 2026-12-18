@@ -1,7 +1,7 @@
 import { useKeyboard as useOpenTuiKeyboard } from "@opentui/react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { getInitialViewMode } from "../config";
-import { logTrace } from "../core/logger";
+import { useViewConfig } from "../config/view";
+import type { TracePayload } from "../core/logger";
 import type { ParsedToken } from "../core/shells/common";
 import type { KeyboardHandler, KeyboardKey } from "../utils/keyboard";
 import { useLeaderMode } from "./useLeaderMode";
@@ -37,6 +37,7 @@ export interface VimModeActions {
 }
 
 export interface UseVimModeOptions {
+	trace?: (event: string, payload: TracePayload) => void;
 	parsedTokens: ParsedToken[];
 	loadDescriptions: () => void;
 	onTokenEdit?: (tokenIndex: number, newValue: string) => void;
@@ -64,17 +65,22 @@ export function useVimMode({
 	onGenerateSubmit,
 	onHistory,
 	useKeyboard = useOpenTuiKeyboard,
+	trace,
 }: UseVimModeOptions): VimModeState & VimModeActions {
-	// Shared state
+	const config = useViewConfig();
 	const [mode, setMode] = useState<VimMode>("normal");
 	const modeRef = useRef(mode);
 	const [selectedIndex, setSelectedIndex] = useState(0);
-	const [viewMode, setViewMode] = useState<ViewMode>(getInitialViewMode);
+
+	const [viewMode, setViewMode] = useState<ViewMode>(
+		config.viewMode === "horizontal" ? "annotated" : "list",
+	);
 
 	// Insert state — value owned by <input>, we just track it for save/cancel
 	const [editingTokenIndex, setEditingTokenIndex] = useState<number | null>(
 		null,
 	);
+
 	const [editingValue, setEditingValue] = useState("");
 
 	// Suggest state — value owned by <input>
@@ -91,7 +97,10 @@ export function useVimMode({
 	const onTokenDeleteRef = useRef(onTokenDelete);
 	const onSuggestSubmitRef = useRef(onSuggestSubmit);
 	const onGenerateSubmitRef = useRef(onGenerateSubmit);
-	const [nextSelectedIndex, setNextSelectedIndex] = useState<number | null>(null);
+
+	const [nextSelectedIndex, setNextSelectedIndex] = useState<number | null>(
+		null,
+	);
 
 	// The terminal keyboard listener must see committed values.
 	useLayoutEffect(() => {
@@ -104,23 +113,35 @@ export function useVimMode({
 		onTokenDeleteRef.current = onTokenDelete;
 		onSuggestSubmitRef.current = onSuggestSubmit;
 		onGenerateSubmitRef.current = onGenerateSubmit;
-	}, [mode, editingTokenIndex, editingValue, suggestValue, generateValue, onTokenEdit, onTokenDelete, onSuggestSubmit, onGenerateSubmit]);
+	}, [
+		mode,
+		editingTokenIndex,
+		editingValue,
+		suggestValue,
+		generateValue,
+		onTokenEdit,
+		onTokenDelete,
+		onSuggestSubmit,
+		onGenerateSubmit,
+	]);
 
 	const enterSuggestMode = useCallback(() => {
-		logTrace("vim:enterSuggest", {});
+		trace?.("vim:enterSuggest", {});
 		setSuggestValue("");
 		setMode("suggest");
-	}, []);
+	}, [trace]);
 
 	const exitSuggestMode = useCallback(() => {
 		const prompt = suggestValueRef.current.trim();
+
 		if (prompt.length > 0) {
-			logTrace("vim:suggest:submit", { promptLength: prompt.length });
+			trace?.("vim:suggest:submit", { promptLength: prompt.length });
 			onSuggestSubmitRef.current?.(prompt);
 		}
+
 		setSuggestValue("");
 		setMode("normal");
-	}, []);
+	}, [trace]);
 
 	const cancelSuggestMode = useCallback(() => {
 		setSuggestValue("");
@@ -128,26 +149,28 @@ export function useVimMode({
 	}, []);
 
 	const enterGenerateMode = useCallback(() => {
-		logTrace("vim:enterGenerate", {});
+		trace?.("vim:enterGenerate", {});
 		setGenerateValue("");
 		setMode("generate");
-	}, []);
+	}, [trace]);
 
 	const enterHistoryMode = useCallback(() => {
-		logTrace("vim:enterHistory", {});
+		trace?.("vim:enterHistory", {});
 		onHistory?.();
 		setMode("history");
-	}, [onHistory]);
+	}, [onHistory, trace]);
 
 	const exitGenerateMode = useCallback(() => {
 		const prompt = generateValueRef.current.trim();
+
 		if (prompt.length > 0) {
-			logTrace("vim:generate:submit", { promptLength: prompt.length });
+			trace?.("vim:generate:submit", { promptLength: prompt.length });
 			onGenerateSubmitRef.current?.(prompt);
 		}
+
 		setGenerateValue("");
 		setMode("normal");
-	}, []);
+	}, [trace]);
 
 	const cancelGenerateMode = useCallback(() => {
 		setGenerateValue("");
@@ -166,6 +189,7 @@ export function useVimMode({
 		onSuggest: enterSuggestMode,
 		onGenerate: enterGenerateMode,
 		onHistory: enterHistoryMode,
+		trace,
 	});
 
 	// Reset state when tokens change
@@ -175,6 +199,7 @@ export function useVimMode({
 	);
 
 	const [previousTokenKey, setPreviousTokenKey] = useState(parsedTokensKey);
+
 	if (previousTokenKey !== parsedTokensKey) {
 		setPreviousTokenKey(parsedTokensKey);
 		setMode("normal");
@@ -190,7 +215,7 @@ export function useVimMode({
 	// Shared actions
 	const enterInsertMode = useCallback(
 		(tokenIndex: number, initialValue: string) => {
-			logTrace("vim:enterInsert", {
+			trace?.("vim:enterInsert", {
 				tokenIndex,
 				initialValueLength: initialValue.length,
 			});
@@ -198,27 +223,29 @@ export function useVimMode({
 			setEditingValue(initialValue);
 			setMode("insert");
 		},
-		[],
+		[trace],
 	);
 
 	const saveInsertMode = useCallback(() => {
 		const tokenIndex = editingTokenIndexRef.current;
 		const value = editingValueRef.current;
-		logTrace("vim:exitInsert", {
+		trace?.("vim:exitInsert", {
 			save: true,
 			editingTokenIndex: tokenIndex,
 			valueLength: value.length,
 		});
+
 		if (tokenIndex !== null && value.length > 0) {
 			onTokenEditRef.current?.(tokenIndex, value);
 		}
+
 		setEditingTokenIndex(null);
 		setEditingValue("");
 		setMode("normal");
-	}, []);
+	}, [trace]);
 
 	const cancelInsertMode = useCallback(() => {
-		logTrace("vim:exitInsert", {
+		trace?.("vim:exitInsert", {
 			save: false,
 			editingTokenIndex: editingTokenIndexRef.current,
 			valueLength: editingValueRef.current.length,
@@ -226,7 +253,7 @@ export function useVimMode({
 		setEditingTokenIndex(null);
 		setEditingValue("");
 		setMode("normal");
-	}, []);
+	}, [trace]);
 
 	// exitInsertMode is the public API that delegates to save/cancel
 	const exitInsertMode = useCallback(
@@ -242,15 +269,13 @@ export function useVimMode({
 
 	const updateEditingValue = useCallback(
 		(value: string) => {
-			const preview = value.length > 32 ? `${value.slice(0, 32)}…` : value;
-			logTrace("vim:updateEditingValue", {
+			trace?.("vim:updateEditingValue", {
 				tokenIndex: editingTokenIndex,
 				valueLength: value.length,
-				preview,
 			});
 			setEditingValue(value);
 		},
-		[editingTokenIndex],
+		[editingTokenIndex, trace],
 	);
 
 	const updateSuggestValue = useCallback((value: string) => {
@@ -268,39 +293,51 @@ export function useVimMode({
 	// but always reads the latest state via refs.
 	useKeyboard((key: KeyboardKey) => {
 		const currentMode = modeRef.current;
+
 		if (currentMode === "insert") {
 			if (key.name === "escape") {
 				key.preventDefault?.();
 				cancelInsertMode();
+
 				return;
 			}
+
 			if (key.name === "return" || key.sequence === "\r") {
 				key.preventDefault?.();
 				saveInsertMode();
+
 				return;
 			}
 		}
+
 		if (currentMode === "suggest") {
 			if (key.name === "escape") {
 				key.preventDefault?.();
 				cancelSuggestMode();
+
 				return;
 			}
+
 			if (key.name === "return" || key.sequence === "\r") {
 				key.preventDefault?.();
 				exitSuggestMode();
+
 				return;
 			}
 		}
+
 		if (currentMode === "generate") {
 			if (key.name === "escape") {
 				key.preventDefault?.();
 				cancelGenerateMode();
+
 				return;
 			}
+
 			if (key.name === "return" || key.sequence === "\r") {
 				key.preventDefault?.();
 				exitGenerateMode();
+
 				return;
 			}
 		}
@@ -332,6 +369,7 @@ export function useVimMode({
 		enterInsertMode,
 		onTokenDelete: handleTokenDelete,
 		onSubmit,
+		trace,
 		useKeyboard,
 	});
 

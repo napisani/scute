@@ -17,6 +17,7 @@ describe("history command output parsing", () => {
 	it("strips zsh extended history format (: timestamp:0;command)", () => {
 		const output =
 			": 1700000000:0;ls -la\n: 1700000001:0;echo hello\n: 1700000002:0;git status\n";
+
 		const result = parseHistoryOutput(output);
 		expect(result).toEqual(["ls -la", "echo hello", "git status"]);
 	});

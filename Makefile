@@ -12,7 +12,7 @@ build: clean install
 	$(BUN) run build:bin
 	chmod +x dist/scute
 
-# Run all tests (unit + evals)
+# Run the unit suite
 test: install
 	$(BUN) run test
 
@@ -24,11 +24,11 @@ test-unit: install
 test-coverage: install
 	$(BUN) run test:coverage
 
-# Evaluation tests (require API credentials)
+# Provider evaluations use a loopback fixture by default.
 test-evals: install
 	$(BUN) run test:evals
 
-# PTY E2E tests (require python3 and API credentials)
+# PTY tests use Python and the loopback provider fixture.
 test-pty:
 	scripts/agent/run-all
 

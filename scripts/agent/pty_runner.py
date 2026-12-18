@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 import argparse
+import fcntl
 import json
 import os
-import select
-import sys
-import time
+from pathlib import Path
 import pty
+import select
+import shutil
 import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
 
 
 KEYS = {
@@ -135,7 +142,7 @@ def log_step(step_num: int, description: str, verbose: bool = True) -> None:
         print(f"  [{step_num:>2}] {description}", file=sys.stderr)
 
 
-def run_scenario(args: argparse.Namespace) -> int:
+def run_scenario(args: argparse.Namespace, home: Path, base_url: str) -> int:
     with open(args.scenario, "r", encoding="utf-8") as handle:
         scenario = json.load(handle)
 
@@ -148,6 +155,9 @@ def run_scenario(args: argparse.Namespace) -> int:
         "config": config_path,
         "shell": args.shell,
         "prompt": prompt,
+        "history": str(home / "history.txt"),
+        "clipboard": str(home / "clipboard.txt"),
+        "output": str(home / "output.txt"),
     }
 
     log_dir = os.path.dirname(args.log)
@@ -160,10 +170,19 @@ def run_scenario(args: argparse.Namespace) -> int:
     with open(args.log, "wb") as log_file:
         pid, fd = pty.fork()
         if pid == 0:
-            os.chdir(args.cwd)
-            env = os.environ.copy()
-            env["TERM"] = env.get("TERM", "xterm-256color")
-            env["SCUTE_BIN"] = scute_bin
+            os.chdir(args.cwd or home)
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 100, 0, 0))
+            env = {
+                "PATH": os.environ["PATH"],
+                "TERM": "xterm-256color",
+                "PROMPT_EOL_MARK": "",
+                "HOME": str(home),
+                "SCUTE_SHELL": args.shell,
+                "SHELL": args.shell,
+                "SCUTE_BIN": scute_bin,
+                "SCUTE_PTY_CLIPBOARD": variables["clipboard"],
+                "OLLAMA_BASE_URL": base_url,
+            }
             command = resolve_shell_command(args.shell)
             os.execvpe(command[0], command, env)
             raise SystemExit(1)
@@ -240,6 +259,16 @@ def run_scenario(args: argparse.Namespace) -> int:
                     msg = f"Step {step_num}: assert_output_not_contains failed — '{text[:60]}' found in output"
                     print(f"  FAIL: {msg}", file=sys.stderr)
                     failures.append(msg)
+            elif "wait_for_file_contains" in step:
+                file_path = Path(render_template(step["wait_for_file_contains"], variables))
+                expected = render_template(step["expected"], variables)
+                deadline = time.monotonic() + float(step.get("timeout", args.timeout))
+                while time.monotonic() < deadline:
+                    if file_path.is_file() and expected in file_path.read_text(encoding="utf-8"):
+                        break
+                    buffer = drain_output(fd, log_file, buffer, timeout=0.1)
+                else:
+                    failures.append(f"Step {step_num}: expected {expected!r} in {file_path}")
             elif "assert_file_contains" in step:
                 file_path = render_template(step["assert_file_contains"], variables)
                 expected = render_template(step.get("expected", ""), variables)
@@ -270,6 +299,11 @@ def run_scenario(args: argparse.Namespace) -> int:
                     msg = f"Step {step_num}: assert_file_exists failed — {file_path} does not exist"
                     print(f"  FAIL: {msg}", file=sys.stderr)
                     failures.append(msg)
+            elif "assert_file_missing" in step:
+                file_path = render_template(step["assert_file_missing"], variables)
+                log_step(step_num, f"assert_file_missing: {file_path}", args.verbose)
+                if os.path.exists(file_path):
+                    failures.append(f"Step {step_num}: unexpected output file {file_path}")
             elif step.get("clear_buffer"):
                 log_step(step_num, "clear_buffer", args.verbose)
                 buffer = ""
@@ -346,8 +380,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--cwd",
-        default=os.getcwd(),
-        help="Working directory for the shell session",
+        help="Working directory for the shell session (default: a temporary directory)",
     )
     parser.add_argument(
         "--timeout",
@@ -370,7 +403,27 @@ def main() -> int:
     args = parser.parse_args()
     if args.quiet:
         args.verbose = False
-    return run_scenario(args)
+    with tempfile.TemporaryDirectory(prefix="scute-pty-") as temporary:
+        home = Path(temporary)
+        config_dir = home / ".config" / "scute"
+        config_dir.mkdir(parents=True)
+        shutil.copyfile(args.config, config_dir / "config.yaml")
+        fixture = Path(__file__).with_name("ollama-fixture.ts")
+        with subprocess.Popen(["bun", str(fixture)], stdout=subprocess.PIPE, cwd=home) as server:
+            try:
+                if server.stdout is None or not select.select([server.stdout], [], [], 5)[0]:
+                    raise RuntimeError("Local Ollama fixture did not start")
+                url = server.stdout.readline().decode().strip()
+                if not url.startswith("http://127.0.0.1:"):
+                    raise RuntimeError("Local Ollama fixture did not report a loopback URL")
+                return run_scenario(args, home, url)
+            finally:
+                server.terminate()
+                try:
+                    server.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    server.kill()
+                    server.wait()
 
 
 if __name__ == "__main__":

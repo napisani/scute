@@ -1,4 +1,4 @@
-import { getThemeColorFor } from "../config";
+import { useViewConfig } from "../config/view";
 
 export interface KeyHint {
 	key: string;
@@ -10,8 +10,9 @@ interface KeyHintBarProps {
 }
 
 export function KeyHintBar({ hints }: KeyHintBarProps) {
-	const keyColor = getThemeColorFor("markerColor");
-	const labelColor = getThemeColorFor("hintLabelColor");
+	const { theme } = useViewConfig();
+	const keyColor = theme.markerColor;
+	const labelColor = theme.hintLabelColor;
 
 	if (!hints.length) {
 		return null;

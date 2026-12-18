@@ -1,149 +1,175 @@
 #!/usr/bin/env bun
 
 import { createHash } from "node:crypto";
-import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { z } from "zod";
+import { BunRuntime, BunServices } from "@effect/platform-bun";
+import {
+	Console,
+	Effect,
+	FileSystem,
+	Layer,
+	Path,
+	Schema,
+	Stdio,
+} from "effect";
+import {
+	FetchHttpClient,
+	HttpClient,
+	HttpClientRequest,
+	HttpClientResponse,
+} from "effect/http";
 
-const releaseAssetSchema = z.object({
-	id: z.number(),
-	name: z.string(),
-	browser_download_url: z.string(),
+const Version = Schema.String.check(
+	Schema.isPattern(/^v?[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.+-]+)?$/),
+);
+
+const Release = Schema.Struct({
+	tag_name: Version,
+	assets: Schema.Array(
+		Schema.Struct({
+			id: Schema.Number,
+			name: Schema.String,
+			browser_download_url: Schema.String.check(
+				Schema.isPattern(
+					/^https:\/\/github\.com\/napisani\/scute\/releases\/download\//,
+				),
+			),
+		}),
+	),
 });
 
-const releaseInfoSchema = z.object({
-	tag_name: z.string(),
-	assets: z.array(releaseAssetSchema),
-});
+class BrewUpdateError extends Schema.TaggedError<BrewUpdateError>()(
+	"BrewUpdateError",
+	{ message: Schema.String },
+) {}
 
-type ReleaseAsset = z.infer<typeof releaseAssetSchema>;
-type ReleaseInfo = z.infer<typeof releaseInfoSchema>;
-
-const REPO = "napisani/scute";
-const FORMULA_PATH = resolve(import.meta.dir, "..", "Formula", "scute.rb");
-
-async function main() {
-	const [, , versionArg] = process.argv;
-	if (!versionArg) {
-		console.error("Usage: bun scripts/update-brew.ts <version>|latest");
-		process.exit(1);
-	}
-
-	const release = await fetchRelease(versionArg);
-	const version = release.tag_name.replace(/^v/, "");
-	const macAsset = findAsset(release.assets, "macos");
-	const linuxAsset = findAsset(release.assets, "linux");
-
-	if (!macAsset || !linuxAsset) {
-		const missing = [!macAsset ? "macos" : null, !linuxAsset ? "linux" : null]
-			.filter(Boolean)
-			.join(", ");
-		throw new Error(`Missing release assets for: ${missing}`);
-	}
-
-	console.log(`Downloading assets for ${release.tag_name}…`);
-	const [macSha, linuxSha] = await Promise.all([
-		computeSha256(macAsset),
-		computeSha256(linuxAsset),
-	]);
-
-	await updateFormula({
-		version,
-		macSha,
-		linuxSha,
-	});
-	console.log(
-		`Updated Formula/scute.rb -> version ${version}, macOS sha ${macSha}, linux sha ${linuxSha}`,
-	);
-}
-
-async function fetchRelease(versionArg: string): Promise<ReleaseInfo> {
-	const endpoint =
+const fetchRelease = Effect.fn("fetchRelease")(function* (versionArg: string) {
+	const suffix =
 		versionArg === "latest"
-			? `https://api.github.com/repos/${REPO}/releases/latest`
-			: `https://api.github.com/repos/${REPO}/releases/tags/${ensureTag(versionArg)}`;
-	const response = await fetch(endpoint, {
-		headers: {
-			Accept: "application/vnd.github+json",
-			"User-Agent": "scute-update-brew",
-		},
-	});
-	if (!response.ok) {
-		throw new Error(
-			`Failed to fetch release info (${response.status} ${response.statusText})`,
-		);
-	}
-	return releaseInfoSchema.parse(await response.json());
-}
+			? "latest"
+			: `tags/${versionArg.startsWith("v") ? versionArg : `v${versionArg}`}`;
 
-function ensureTag(version: string): string {
-	return version.startsWith("v") ? version : `v${version}`;
-}
+	const request = HttpClientRequest.get(
+		`https://api.github.com/repos/napisani/scute/releases/${suffix}`,
+		{
+			headers: {
+				Accept: "application/vnd.github+json",
+				"User-Agent": "scute-update-brew",
+			},
+		},
+	);
+
+	const response = yield* HttpClient.execute(request).pipe(
+		Effect.flatMap(HttpClientResponse.filterStatusOk),
+	);
+
+	return yield* HttpClientResponse.schemaBodyJson(Release)(response);
+}, Effect.timeout("30 seconds"));
 
 function findAsset(
-	assets: ReleaseAsset[],
+	assets: (typeof Release.Type)["assets"],
 	platform: "macos" | "linux",
-): string | null {
-	const candidate = assets.find((asset) => {
+) {
+	return assets.find((asset) => {
 		const lower = asset.name.toLowerCase();
+
 		return lower.includes(platform) && lower.endsWith(".tar.gz");
-	});
-	if (!candidate) {
-		return null;
-	}
-	return candidate.browser_download_url;
+	})?.browser_download_url;
 }
 
-async function computeSha256(url: string): Promise<string> {
-	const response = await fetch(url);
-	if (!response.ok) {
-		throw new Error(
-			`Failed to download asset ${url} (${response.status} ${response.statusText})`,
-		);
-	}
-	const arrayBuffer = await response.arrayBuffer();
-	const hash = createHash("sha256");
-	hash.update(Buffer.from(arrayBuffer));
-	return hash.digest("hex");
-}
+const computeSha256 = Effect.fn("computeSha256")(function* (url: string) {
+	const response = yield* HttpClient.get(url).pipe(
+		Effect.flatMap(HttpClientResponse.filterStatusOk),
+	);
 
-async function updateFormula(params: {
-	version: string;
-	macSha: string;
-	linuxSha: string;
-}) {
-	const formula = await readFile(FORMULA_PATH, "utf8");
+	const data = yield* response.arrayBuffer;
+
+	return createHash("sha256").update(new Uint8Array(data)).digest("hex");
+}, Effect.timeout("2 minutes"));
+
+export function updateFormula(
+	formula: string,
+	version: string,
+	macSha: string,
+	linuxSha: string,
+) {
+	const replacements = [
+		{ pattern: /version "[^"]+"/, replacement: `version "${version}"` },
+		{
+			pattern: /(on_macos do\s+url "[^"]+"\s+sha256 ")[^"]+("\s+)/,
+			replacement: `$1${macSha}$2`,
+		},
+		{
+			pattern: /(on_linux do\s+url "[^"]+"\s+sha256 ")[^"]+("\s+)/,
+			replacement: `$1${linuxSha}$2`,
+		},
+	];
+
 	let updated = formula;
-	updated = replaceOne(
-		updated,
-		/version "[^"]+"/,
-		`version "${params.version}"`,
-	);
-	updated = replaceOne(
-		updated,
-		/(on_macos do\s+url "[^"]+"\s+sha256 ")[^"]+("\s+)/,
-		`$1${params.macSha}$2`,
-	);
-	updated = replaceOne(
-		updated,
-		/(on_linux do\s+url "[^"]+"\s+sha256 ")[^"]+("\s+)/,
-		`$1${params.linuxSha}$2`,
-	);
-	await writeFile(FORMULA_PATH, updated, "utf8");
-}
 
-function replaceOne(
-	source: string,
-	pattern: RegExp,
-	replacement: string,
-): string {
-	if (!pattern.test(source)) {
-		throw new Error(`Pattern ${pattern} not found in formula`);
+	for (const { pattern, replacement } of replacements) {
+		if (!pattern.test(updated)) {
+			return Effect.fail(
+				new BrewUpdateError({
+					message: `Pattern ${pattern} not found in formula`,
+				}),
+			);
+		}
+
+		updated = updated.replace(pattern, replacement);
 	}
-	return source.replace(pattern, replacement);
+
+	return Effect.succeed(updated);
 }
 
-main().catch((error) => {
-	console.error(`[update-brew] ${error.message}`);
-	process.exit(1);
+const main = Effect.gen(function* () {
+	const fs = yield* FileSystem.FileSystem;
+	const path = yield* Path.Path;
+	const stdio = yield* Stdio.Stdio;
+	const [arg] = yield* stdio.args;
+
+	const versionArg = yield* Schema.decodeUnknownEffect(
+		Schema.Union([Version, Schema.Literal("latest")]),
+	)(arg).pipe(
+		Effect.mapError(
+			() =>
+				new BrewUpdateError({
+					message: "Usage: bun scripts/update-brew.ts <version>|latest",
+				}),
+		),
+	);
+
+	const release = yield* fetchRelease(versionArg);
+	const version = release.tag_name.replace(/^v/, "");
+	const mac = findAsset(release.assets, "macos");
+	const linux = findAsset(release.assets, "linux");
+
+	if (!mac || !linux) {
+		return yield* new BrewUpdateError({
+			message: "Missing macOS or Linux release asset",
+		});
+	}
+
+	yield* Console.log(`Downloading assets for ${release.tag_name}…`);
+
+	const [macSha, linuxSha] = yield* Effect.all(
+		[computeSha256(mac), computeSha256(linux)],
+		{ concurrency: 2 },
+	);
+
+	const target = path.resolve(import.meta.dir, "..", "Formula", "scute.rb");
+	const formula = yield* fs.readFileString(target);
+	const updated = yield* updateFormula(formula, version, macSha, linuxSha);
+
+	yield* fs.writeFileString(target, updated);
+	yield* Console.log(
+		`Updated Formula/scute.rb -> version ${version}, macOS sha ${macSha}, linux sha ${linuxSha}`,
+	);
 });
+
+if (import.meta.main) {
+	BunRuntime.runMain(
+		main.pipe(
+			Effect.provide(Layer.merge(BunServices.layer, FetchHttpClient.layer)),
+		),
+	);
+}

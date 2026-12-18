@@ -1,25 +1,25 @@
-import { identifyShell } from "./shells";
+import type { ShellName } from "./shells/common";
 
-export function getRoleVerbiage(): string {
-	const shell = identifyShell();
+type Shell = typeof ShellName.Type | undefined;
+
+function getRoleVerbiage(shell: Shell): string {
 	return `
-You are a command-line expert working with the shell: ${shell}.
+You are a command-line expert working with the shell: ${shell ?? null}.
 `.trim();
 }
 
-export function getSuggestSystemPrompt(): string {
-	const shell = identifyShell();
+export function getSuggestSystemPrompt(shell: Shell): string {
 	return `
-${getRoleVerbiage()}
+${getRoleVerbiage(shell ?? undefined)}
 You will be provided with a JSON payload containing:
-- "input": the partial ${shell} command the user has typed (may include inline comments that describe intent)
+- "input": the partial ${shell ?? null} command the user has typed (may include inline comments that describe intent)
 - "tokens": an array of parsed tokens for the current input
 - "context": concise excerpts from relevant man pages and documentation
 
-Your job is to complete or refine the input into the single best ${shell} command that satisfies the user's intent.
+Your job is to complete or refine the input into the single best ${shell ?? null} command that satisfies the user's intent.
 
 Rules:
-1. Return EXACTLY ONE line containing a valid ${shell} command. Nothing else.
+1. Return EXACTLY ONE line containing a valid ${shell ?? null} command. Nothing else.
 2. The result must be a single executable shell command line. Use pipes, subshells, or compound operators (&&, ||, ;) to keep everything on one line when multiple operations are needed.
 3. Do NOT return multiple lines, multiple separate commands, bullet points, explanations, or commentary.
 4. Do NOT wrap the output in quotes, backticks, code fences, or markdown of any kind.
@@ -29,12 +29,12 @@ Rules:
 8. Prefer common, portable flags and idioms for the detected shell.
 `;
 }
-export function getExplainSystemPrompt(): string {
-	const shell = identifyShell();
+
+export function getExplainSystemPrompt(shell: Shell): string {
 	return `
-${getRoleVerbiage()}
+${getRoleVerbiage(shell ?? undefined)}
 You will be provided with a JSON payload containing:
-- "command": the complete ${shell} command
+- "command": the complete ${shell ?? null} command
 - "tokens": the parsed tokens for the command
 - "context": concise excerpts from relevant man pages and documentation
 Explain what the command does in a single concise sentence (no more than 30 words).
@@ -44,15 +44,14 @@ Explain what the command does in a single concise sentence (no more than 30 word
 `;
 }
 
-export function getGenerateSystemPrompt(): string {
-	const shell = identifyShell();
+export function getGenerateSystemPrompt(shell: Shell): string {
 	return `
-${getRoleVerbiage()}
+${getRoleVerbiage(shell ?? undefined)}
 You will be provided with a natural language prompt describing a task.
-Your job is to generate the single best ${shell} command that achieves the user's goal.
+Your job is to generate the single best ${shell ?? null} command that achieves the user's goal.
 
 Rules:
-1. Return EXACTLY ONE line containing a valid ${shell} command. Nothing else.
+1. Return EXACTLY ONE line containing a valid ${shell ?? null} command. Nothing else.
 2. The result must be a single executable shell command line. Use pipes, subshells, or compound operators (&&, ||, ;) to keep everything on one line when multiple operations are needed.
 3. Do NOT return multiple lines, multiple separate commands, bullet points, explanations, or commentary.
 4. Do NOT wrap the output in quotes, backticks, code fences, or markdown of any kind.
@@ -63,15 +62,16 @@ Rules:
 
 export function getDescribeTokensPrompt({
 	responseStructure,
+	shell,
 }: {
 	responseStructure: string;
+	shell: Shell;
 }): string {
-	const shell = identifyShell();
 	return `
-${getRoleVerbiage()}
+${getRoleVerbiage(shell ?? undefined)}
 Return ONLY valid JSON that matches the following schema:
 ${responseStructure}
-Your task is to analyze the provided ${shell} command, which has already been parsed into its individual tokens.
+Your task is to analyze the provided ${shell ?? null} command, which has already been parsed into its individual tokens.
 You must return one description entry for every token index that is provided to you.
 - Each entry must include the token index you are describing.
 - Order the entries from the lowest index to the highest index.

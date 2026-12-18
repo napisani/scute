@@ -1,46 +1,25 @@
-import { useEffect, useState } from "react";
-import { getThemeColorFor } from "../config";
+import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
+import { useViewConfig } from "../config/view";
+import { spinnerFrame } from "../pages/build-actions";
 
-type SpinnerProps = {
-	isActive: boolean;
-};
+const spinner = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+const dots = ["   ", ".  ", ".. ", "..."];
 
-function getSpinnerFrame(index: number): string {
-	const frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-	return frames[index % frames.length]!;
-}
-function getDotFrame(index: number): string {
-	const frames = ["   ", ".  ", ".. ", "..."];
-	return frames[index % frames.length]!;
-}
-
-export function Spinner({ isActive }: SpinnerProps) {
+export function Spinner({ isActive }: { isActive: boolean }) {
 	return isActive ? <ActiveSpinner /> : null;
 }
 
 function ActiveSpinner() {
-	const [spinnerIndex, setSpinnerIndex] = useState(0);
-	const markerColor = getThemeColorFor("markerColor");
-
-	useEffect(() => {
-		const timer = setInterval(() => {
-			setSpinnerIndex((index) => index + 1);
-		}, 120);
-		return () => clearInterval(timer);
-	}, []);
+	const index = AsyncResult.getOrElse(useAtomValue(spinnerFrame), () => 0);
+	const { theme } = useViewConfig();
 
 	return (
-		<box
-			style={{
-				flexDirection: "row",
-				justifyContent: "flex-end",
-				width: "100%",
-			}}
-		>
-			<text fg={markerColor}>
-				Loading please wait {getDotFrame(spinnerIndex)}
+		<box flexDirection="row" justifyContent="flex-end" width="100%">
+			<text fg={theme.markerColor}>
+				Loading please wait {dots[index % dots.length]}
 			</text>
-			<text fg={markerColor}>{getSpinnerFrame(spinnerIndex)}</text>
+			<text fg={theme.markerColor}>{spinner[index % spinner.length]}</text>
 		</box>
 	);
 }

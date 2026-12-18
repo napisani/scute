@@ -1,6 +1,6 @@
 import { useKeyboard } from "@opentui/react";
 import { useMemo } from "react";
-import { getThemeColorFor } from "../config";
+import { useViewConfig } from "../config/view";
 import type { KeyboardKey } from "../utils/keyboard";
 
 interface HistoryPickerProps {
@@ -16,15 +16,18 @@ export function HistoryPicker({
 	onSelect,
 	onCancel,
 }: HistoryPickerProps) {
-	const labelColor = getThemeColorFor("hintLabelColor");
+	const { theme } = useViewConfig();
+	const labelColor = theme.hintLabelColor;
 
 	const options = useMemo(() => {
 		if (isLoading) {
 			return [{ name: "Loading history...", description: "" }];
 		}
+
 		if (!history.length) {
 			return [{ name: "No history entries found.", description: "" }];
 		}
+
 		return history.map((command) => ({ name: command, description: "" }));
 	}, [history, isLoading]);
 
@@ -44,7 +47,7 @@ export function HistoryPicker({
 			<select
 				options={options}
 				selectedIndex={initialIndex}
-				onSelect={(index, option) => {
+				onSelect={(_index, option) => {
 					if (hasEntries && option) {
 						onSelect(option.name);
 					}

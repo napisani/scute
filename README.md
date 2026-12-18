@@ -348,11 +348,11 @@ Then, run `home-manager switch` to apply the configuration.
 
 ## Debug Logging
 
-Set `SCUTE_DEBUG=1` to enable verbose logs. When enabled, `scute` writes detailed traces to `/tmp/scute.log`:
+Set `SCUTE_DEBUG=1` to log operation metadata and editor events. Logs omit prompt text, command text and provider credentials:
 
 ```sh
 export SCUTE_DEBUG=1
-tail -f /tmp/scute.log
+tail -f "$HOME/.cache/scute/scute.log" "$HOME/.cache/scute/scute-trace.log"
 ```
 
 ### Inspect Resolved Configuration
@@ -363,7 +363,7 @@ Use the `config-debug` subcommand to print the fully resolved configuration (inc
 scute --config configs/ollama-config.yml config-debug
 ```
 
-The command prints a JSON payload containing the merged configuration and relevant environment variables.
+The command prints merged configuration and relevant environment variables as JSON, with credential and command values masked.
 
 ## Testing
 
@@ -400,7 +400,7 @@ bun test tests/core/output.test.ts
 
 ### Eval Tests
 
-Eval tests use the `.eval.test.ts` suffix and live in the `evals/` directory. These tests make real LLM calls and validate that the AI produces sensible output for specific tasks.
+Eval tests in `evals/` use a local Ollama protocol fixture by default. To measure real model quality, explicitly set `SCUTE_EVAL_OLLAMA_URL` to an Ollama instance that serves `qwen3:1.7b`.
 
 ```sh
 # Run all eval tests
@@ -419,20 +419,15 @@ bun test evals/suggest-command.eval.test.ts
 | `evals/ai-connectivity.eval.test.ts` | Provider connectivity and API responses |
 | `evals/fetch-token-descriptions.eval.test.ts` | Token description fetching |
 
-> **Note:** Eval tests require valid provider credentials (e.g., `OPENAI_API_KEY`) and make real API calls.
-
 ### PTY E2E Tests
 
 PTY tests open a real pseudo-terminal, spawn a clean shell, initialize scute, and run scripted scenarios. These validate the full integration: shell keybindings, output channels, and TUI behavior in an actual terminal environment.
 
 **Prerequisites:**
 - `python3`
-- `bun` (for `./bin/scute`)
-- Provider credentials (e.g., `OPENAI_API_KEY`)
+- `bun` (for the fixture and `./bin/scute`)
 
-**Configuration:**
-- Default config: `configs/agent-pty.yml` (uses OpenAI GPT-4o-mini, writes clipboard to `/tmp/scute-clipboard.txt`)
-- Override with `--config <path>`
+The harness starts a loopback Ollama fixture and uses a temporary home for each scenario, including its history and clipboard files. It does not give the child shell your API credentials. A `--config` override should still select the fixture provider.
 
 **Running scenarios:**
 
@@ -446,7 +441,7 @@ make test-pty-one SCENARIO=clipboard-file
 
 # Or run directly with extra options
 scripts/agent/run-one build-stdout --shell zsh
-scripts/agent/run-all --config configs/openai-config.yml --quiet
+scripts/agent/run-all --scute-bin ./dist/scute --quiet
 ```
 
 **Available scenarios:**

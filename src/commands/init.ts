@@ -1,28 +1,30 @@
-// src/commands/init.ts
+import { Effect, Schema, Stdio, Stream } from "effect";
+import { getShellKeybindings, Settings } from "../config";
+import { initScripts } from "../core/shells";
+import { ShellName, supportedShells } from "../core/shells/common";
 
-import { getShellKeybindings } from "../config";
-import { getShellHelperByName, supportedShells } from "../core/shells";
-import type { ShellName } from "../core/shells/common";
+export class UnsupportedShell extends Schema.TaggedError<UnsupportedShell>()(
+	"UnsupportedShell",
+	{
+		message: Schema.String,
+	},
+) {}
 
-function isSupportedShell(value: string): value is ShellName {
-	return supportedShells.some((candidate) => candidate === value);
-}
+export const init = Effect.fn("init")(function* (name: string) {
+	const shell = yield* Schema.decodeUnknownEffect(ShellName)(name).pipe(
+		Effect.mapError(
+			() =>
+				new UnsupportedShell({
+					message: `Error: Unsupported shell '${name}'. Supported shells: ${supportedShells.join(", ")}.`,
+				}),
+		),
+	);
 
-export function init(shell: string) {
-	if (!isSupportedShell(shell)) {
-		console.error(
-			`Error: Unsupported shell '${shell}'. Supported shells: ${supportedShells.join(
-				", ",
-			)}.`,
-		);
-		process.exit(1);
-	}
+	const settings = yield* Settings;
+	const stdio = yield* Stdio.Stdio;
+	const script = initScripts[shell](getShellKeybindings(settings.config));
+	const output = script.endsWith("\n") ? script : `${script}\n`;
 
-	const shellHelper = getShellHelperByName(shell);
-	const initScript = shellHelper.getInitScript(getShellKeybindings());
-
-	// Write directly to stdout — init output is eval'd by the shell,
-	// so it must never include clipboard messages or other side-channel text.
-	const output = initScript.endsWith("\n") ? initScript : `${initScript}\n`;
-	process.stdout.write(output);
-}
+	// The shell evals this stream; clipboard and diagnostics must stay off it.
+	yield* Stream.run(Stream.succeed(output), stdio.stdout());
+});

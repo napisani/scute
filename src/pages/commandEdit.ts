@@ -14,11 +14,13 @@ export function applyTokenEdit(
 	newValue: string,
 ): ApplyTokenEditResult {
 	const editedTokens = tokenizeInput(newValue);
+
 	const splicedTokens = [
 		...prev.tokens.slice(0, tokenIndex),
 		...editedTokens,
 		...prev.tokens.slice(tokenIndex + 1),
 	];
+
 	return {
 		command: rebuildParsedCommandFromTokens(splicedTokens),
 		startIndex: tokenIndex,
@@ -36,11 +38,13 @@ export function applyTokenDelete(
 		0,
 		Math.min(prev.tokens.length - 1, tokenIndex),
 	);
+
 	const splicedTokens = deleteToEnd
 		? [...prev.tokens.slice(0, boundedIndex)]
 		: [
 				...prev.tokens.slice(0, boundedIndex),
 				...prev.tokens.slice(boundedIndex + 1),
 			];
+
 	return rebuildParsedCommandFromTokens(splicedTokens);
 }

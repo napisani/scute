@@ -1,6 +1,6 @@
 import type { ScrollBoxRenderable } from "@opentui/core";
 import { useEffect, useRef } from "react";
-import { getThemeColorFor } from "../config";
+import { useViewConfig } from "../config/view";
 import type { ColoredToken } from "../hooks/useColoredTokens";
 import type { TokenWidths } from "../hooks/useTokenWidth";
 import { TokenDisplay } from "./TokenDisplay";
@@ -24,25 +24,33 @@ export function TokenListView({
 	editingValue,
 	onTokenChange,
 }: TokenListViewProps) {
+	const { theme } = useViewConfig();
 	const { typeWidth, tokenWidth } = tokenWidths;
-	const descriptionColor = getThemeColorFor("tokenDescription");
+	const descriptionColor = theme.tokenDescription;
 	const scrollboxRef = useRef<ScrollBoxRenderable | null>(null);
 
 	useEffect(() => {
 		const scrollbox = scrollboxRef.current;
+
 		if (!scrollbox) {
 			return;
 		}
+
 		const viewportHeight = scrollbox.viewport.height;
+
 		if (!viewportHeight) {
 			return;
 		}
+
 		const currentTop = scrollbox.scrollTop;
 		const currentBottom = currentTop + viewportHeight - 1;
+
 		if (selectedIndex < currentTop) {
 			scrollbox.scrollTo({ x: scrollbox.scrollLeft, y: selectedIndex });
+
 			return;
 		}
+
 		if (selectedIndex > currentBottom) {
 			const nextTop = Math.max(0, selectedIndex - viewportHeight + 1);
 			scrollbox.scrollTo({ x: scrollbox.scrollLeft, y: nextTop });

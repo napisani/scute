@@ -21,6 +21,7 @@
 		"noFallthroughCasesInSwitch": true,
 		"noUncheckedIndexedAccess": true,
 		"noImplicitOverride": true,
+		"plugins": [{ "name": "@effect/language-service" }],
 
 		// Some stricter flags (disabled by default)
 		"noUnusedLocals": false,
@@ -29,5 +30,5 @@
 	},
 	// Vendored third-party plugin source (see lint/anti-slop at the monorepo
 	// root) — held to upstream's own standards, not ours.
-	"exclude": ["tools/oxlint/anti-slop"]
+	"exclude": ["tools/oxlint"]
 }

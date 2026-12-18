@@ -24,15 +24,18 @@ export function buildTokenRows(
 			editingTokenIndex,
 			editingValue,
 		);
+
 		const nextWidth = currentRow.length
 			? currentWidth + 1 + tokenWidth
 			: tokenWidth;
+
 		if (currentRow.length && nextWidth > maxWidth) {
 			rows.push(currentRow);
 			currentRow = [token];
 			currentWidth = tokenWidth;
 			continue;
 		}
+
 		currentRow.push(token);
 		currentWidth = nextWidth;
 	}
@@ -51,17 +54,22 @@ export function buildTokenStartPositions(
 ) {
 	const positions: Record<number, number> = {};
 	let cursor = 0;
+
 	for (let i = 0; i < rowTokens.length; i++) {
 		const token = rowTokens[i];
+
 		if (!token) {
 			continue;
 		}
+
 		positions[token.index] = cursor;
 		cursor += getTokenDisplayWidth(token, editingTokenIndex, editingValue);
+
 		if (i < rowTokens.length - 1) {
 			cursor += 1;
 		}
 	}
+
 	return positions;
 }
 
@@ -71,11 +79,13 @@ export function getTokenDisplayWidth(
 	editingValue: string,
 ): number {
 	const value = token.token.value;
+
 	const valueLength = getTokenValueLength(
 		token,
 		editingTokenIndex,
 		editingValue,
 	);
+
 	return Math.max(valueLength, value.length) + 2;
 }
 
@@ -87,6 +97,7 @@ export function getTokenValueLength(
 	if (editingTokenIndex === token.index) {
 		return editingValue.length;
 	}
+
 	return token.token.value.length;
 }
 
@@ -96,9 +107,11 @@ export function getTokenValueLength(
 
 export function buildConnectorStemLine(width: number, center: number): string {
 	const line = new Array(width).fill(" ");
+
 	if (center >= 0 && center < width) {
 		line[center] = "│";
 	}
+
 	return line.join("");
 }
 
@@ -111,6 +124,7 @@ export function buildConnectorLine(
 	const clampedFrom = from >= 0 && from < width;
 	const clampedTo = to >= 0 && to < width;
 	const isSame = from === to;
+
 	if (clampedFrom) {
 		if (isSame) {
 			line[from] = "│";
@@ -120,6 +134,7 @@ export function buildConnectorLine(
 			line[from] = "┘";
 		}
 	}
+
 	if (clampedTo && !isSame) {
 		if (to > from) {
 			line[to] = "┐";
@@ -127,16 +142,20 @@ export function buildConnectorLine(
 			line[to] = "┌";
 		}
 	}
+
 	if (isSame) {
 		return line.join("");
 	}
+
 	const start = Math.max(0, Math.min(from, to));
 	const end = Math.min(width - 1, Math.max(from, to));
+
 	for (let i = start; i <= end; i++) {
 		if (line[i] === " ") {
 			line[i] = "─";
 		}
 	}
+
 	return line.join("");
 }
 
@@ -145,28 +164,40 @@ export function buildConnectorLine(
 // ---------------------------------------------------------------------------
 
 export function wrapText(value: string, maxWidth: number): string[] {
-	if (!value) {return [""];}
-	if (maxWidth <= 0) {return [""];}
+	if (!value) {
+		return [""];
+	}
+
+	if (maxWidth <= 0) {
+		return [""];
+	}
+
 	const words = value.split(" ");
 	const lines: string[] = [];
 	let current = "";
+
 	for (const word of words) {
 		if (word.length > maxWidth) {
 			if (current) {
 				lines.push(current);
 				current = "";
 			}
+
 			let start = 0;
+
 			while (start < word.length) {
 				lines.push(word.slice(start, start + maxWidth));
 				start += maxWidth;
 			}
+
 			continue;
 		}
+
 		if (!current) {
 			current = word;
 			continue;
 		}
+
 		if (current.length + 1 + word.length <= maxWidth) {
 			current = `${current} ${word}`;
 		} else {
@@ -174,8 +205,10 @@ export function wrapText(value: string, maxWidth: number): string[] {
 			current = word;
 		}
 	}
+
 	if (current) {
 		lines.push(current);
 	}
+
 	return lines.length ? lines : [""];
 }

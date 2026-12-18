@@ -1,4 +1,4 @@
-import { getThemeColorFor, getTokenColor } from "../config";
+import { useViewConfig } from "../config/view";
 import type { TokenPosition } from "../utils/tokenPositions";
 import { TokenEditor } from "./TokenEditor";
 
@@ -17,8 +17,9 @@ export function TokenBox({
 	editingValue,
 	onTokenChange,
 }: TokenBoxProps) {
-	const tokenColor = getTokenColor(tp.token.type);
-	const markerColor = getThemeColorFor("markerColor");
+	const { theme } = useViewConfig();
+	const tokenColor = theme.tokenColors[tp.token.type];
+	const markerColor = theme.markerColor;
 
 	if (isEditing) {
 		return (

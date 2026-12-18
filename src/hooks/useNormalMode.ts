@@ -1,8 +1,10 @@
+import { useAtom } from "@effect/atom-react";
+import { AsyncResult, Atom } from "effect/reactivity";
 import type { MutableRefObject } from "react";
-import { useMemo, useState } from "react";
-import { getNormalKeybindings } from "../config";
-import { logTrace } from "../core/logger";
+import { getNormalKeys, useViewConfig } from "../config/view";
+import type { TracePayload } from "../core/logger";
 import type { ParsedToken } from "../core/shells/common";
+import { awaitingSecondG } from "../pages/build-actions";
 import {
 	hasModifierKey,
 	type KeyboardHandler,
@@ -12,6 +14,7 @@ import {
 import type { ViewMode, VimMode } from "./useVimMode";
 
 export interface UseNormalModeOptions {
+	trace?: (event: string, payload: TracePayload) => void;
 	modeRef: MutableRefObject<VimMode>;
 	parsedTokens: ParsedToken[];
 	selectedIndex: number;
@@ -29,27 +32,28 @@ export interface UseNormalModeOptions {
 }
 
 type NormalKeyBindings = {
-	upKeys: string[];
-	downKeys: string[];
-	leftKeys: string[];
-	rightKeys: string[];
-	wordForwardKeys: string[];
-	wordBackwardKeys: string[];
-	lineStartKeys: string[];
-	lineEndKeys: string[];
-	lastTokenKeys: string[];
-	appendLineKeys: string[];
-	insertKeys: string[];
-	appendKeys: string[];
-	changeKeys: string[];
-	deleteKeys: string[];
-	deleteLineKeys: string[];
-	saveKeys: string[];
+	upKeys: readonly string[];
+	downKeys: readonly string[];
+	leftKeys: readonly string[];
+	rightKeys: readonly string[];
+	wordForwardKeys: readonly string[];
+	wordBackwardKeys: readonly string[];
+	lineStartKeys: readonly string[];
+	lineEndKeys: readonly string[];
+	lastTokenKeys: readonly string[];
+	appendLineKeys: readonly string[];
+	insertKeys: readonly string[];
+	appendKeys: readonly string[];
+	changeKeys: readonly string[];
+	deleteKeys: readonly string[];
+	deleteLineKeys: readonly string[];
+	saveKeys: readonly string[];
 };
 
 type SelectionMover = (nextIndex: number) => void;
 
 interface KeyHandlerContext {
+	trace?: (event: string, payload: TracePayload) => void;
 	key: KeyboardKey;
 	keyId: string;
 	parsedTokens: ParsedToken[];
@@ -67,40 +71,58 @@ interface KeyHandlerContext {
 
 function handleEditingCommand(context: KeyHandlerContext): boolean {
 	const { key, keyId, parsedTokens, selectedIndex, viewMode, keys } = context;
+
+	const trace = (event: string, payload: TracePayload) =>
+		context.trace?.(event, payload);
+
 	if (keys.saveKeys.includes(keyId)) {
-		logTrace("vim:submit", { key: key.name, selectedIndex });
+		trace("vim:submit", { key: key.name, selectedIndex });
 		context.onSubmit?.();
+
 		return true;
 	}
+
 	if (viewMode === "annotated" && keys.appendLineKeys.includes(keyId)) {
 		const lastIndex = parsedTokens.length - 1;
-		if (lastIndex < 0) {return true;}
-		logTrace("vim:appendLine", { targetIndex: lastIndex });
+
+		if (lastIndex < 0) {
+			return true;
+		}
+
+		trace("vim:appendLine", { targetIndex: lastIndex });
 		context.setSelectedIndex(lastIndex);
 		const tokenValue = parsedTokens[lastIndex]?.value ?? "";
 		context.enterInsertMode(lastIndex, tokenValue);
+
 		return true;
 	}
+
 	if (keys.insertKeys.includes(keyId)) {
-		logTrace("vim:commandInsert", { targetIndex: selectedIndex });
+		trace("vim:commandInsert", { targetIndex: selectedIndex });
 		const tokenValue = parsedTokens[selectedIndex]?.value ?? "";
 		context.enterInsertMode(selectedIndex, tokenValue);
+
 		return true;
 	}
+
 	if (keys.appendKeys.includes(keyId)) {
-		logTrace("vim:commandAppend", { targetIndex: selectedIndex });
+		trace("vim:commandAppend", { targetIndex: selectedIndex });
 		const tokenValue = parsedTokens[selectedIndex]?.value ?? "";
 		context.enterInsertMode(selectedIndex, tokenValue);
+
 		return true;
 	}
+
 	if (keys.changeKeys.includes(keyId)) {
-		logTrace("vim:commandChange", { targetIndex: selectedIndex });
+		trace("vim:commandChange", { targetIndex: selectedIndex });
 		context.enterInsertMode(selectedIndex, "");
+
 		return true;
 	}
+
 	if (keys.deleteKeys.includes(keyId) || keys.deleteLineKeys.includes(keyId)) {
 		const deleteToEnd = keys.deleteLineKeys.includes(keyId);
-		logTrace(`vim:commandDelete${deleteToEnd ? "Line" : ""}`, {
+		trace(`vim:commandDelete${deleteToEnd ? "Line" : ""}`, {
 			targetIndex: selectedIndex,
 		});
 		const nextSelectedIndex = Math.max(0, selectedIndex - 1);
@@ -110,63 +132,87 @@ function handleEditingCommand(context: KeyHandlerContext): boolean {
 			deleteToEnd,
 			nextSelectedIndex,
 		});
+
 		return true;
 	}
+
 	return false;
 }
 
 function handleAnnotatedNavigation(context: KeyHandlerContext): boolean {
 	const { keyId, parsedTokens, moveSelection, selectedIndex, keys } = context;
+
 	const navigation = [
 		[keys.leftKeys, selectedIndex - 1],
 		[keys.rightKeys, selectedIndex + 1],
 		[keys.wordBackwardKeys, selectedIndex - 1],
 		[keys.wordForwardKeys, selectedIndex + 1],
 	] as const;
+
 	for (const [binding, nextIndex] of navigation) {
 		if (binding.includes(keyId)) {
 			moveSelection(nextIndex);
+
 			return true;
 		}
 	}
+
 	if (keys.lineStartKeys.includes(keyId)) {
 		moveSelection(0);
+
 		return true;
 	}
+
 	if (keys.lineEndKeys.includes(keyId) || keys.lastTokenKeys.includes(keyId)) {
-		if (parsedTokens.length === 0) {return true;}
+		if (parsedTokens.length === 0) {
+			return true;
+		}
+
 		moveSelection(parsedTokens.length - 1);
+
 		return true;
 	}
+
 	return false;
 }
 
 function handleListNavigation(context: KeyHandlerContext): boolean {
 	const { keyId, parsedTokens, moveSelection, selectedIndex, keys } = context;
+
 	if (keys.upKeys.includes(keyId) || keyId === "k") {
 		moveSelection(selectedIndex - 1);
+
 		return true;
 	}
+
 	if (keys.downKeys.includes(keyId) || keyId === "j") {
 		moveSelection(selectedIndex + 1);
+
 		return true;
 	}
+
 	if (keyId === "g") {
 		if (context.gPressed) {
-			logTrace("vim:gotoFirst", { via: "gg" });
+			context.trace?.("vim:gotoFirst", { via: "gg" });
 			context.setSelectedIndex(0);
 			context.setGPressed(false);
 		} else {
 			context.setGPressed(true);
-			setTimeout(() => context.setGPressed(false), 500);
 		}
+
 		return true;
 	}
+
 	if (keys.lastTokenKeys.includes(keyId)) {
-		if (parsedTokens.length === 0) {return true;}
+		if (parsedTokens.length === 0) {
+			return true;
+		}
+
 		moveSelection(parsedTokens.length - 1);
+
 		return true;
 	}
+
 	return false;
 }
 
@@ -181,41 +227,61 @@ export function useNormalMode({
 	onTokenDelete,
 	onSubmit,
 	useKeyboard,
+	trace,
 }: UseNormalModeOptions): void {
+	const config = useViewConfig();
+
 	const keyBindings: NormalKeyBindings = {
-		upKeys: useMemo(() => getNormalKeybindings("up"), []),
-		downKeys: useMemo(() => getNormalKeybindings("down"), []),
-		leftKeys: useMemo(() => getNormalKeybindings("left"), []),
-		rightKeys: useMemo(() => getNormalKeybindings("right"), []),
-		wordForwardKeys: useMemo(() => getNormalKeybindings("wordForward"), []),
-		wordBackwardKeys: useMemo(() => getNormalKeybindings("wordBackward"), []),
-		lineStartKeys: useMemo(() => getNormalKeybindings("lineStart"), []),
-		lineEndKeys: useMemo(() => getNormalKeybindings("lineEnd"), []),
-		lastTokenKeys: useMemo(() => getNormalKeybindings("lastToken"), []),
-		appendLineKeys: useMemo(() => getNormalKeybindings("appendLine"), []),
-		insertKeys: useMemo(() => getNormalKeybindings("insert"), []),
-		appendKeys: useMemo(() => getNormalKeybindings("append"), []),
-		changeKeys: useMemo(() => getNormalKeybindings("change"), []),
-		deleteKeys: useMemo(() => getNormalKeybindings("delete"), []),
-		deleteLineKeys: useMemo(() => getNormalKeybindings("deleteLine"), []),
-		saveKeys: useMemo(() => getNormalKeybindings("save"), []),
+		upKeys: getNormalKeys(config, "up"),
+		downKeys: getNormalKeys(config, "down"),
+		leftKeys: getNormalKeys(config, "left"),
+		rightKeys: getNormalKeys(config, "right"),
+		wordForwardKeys: getNormalKeys(config, "wordForward"),
+		wordBackwardKeys: getNormalKeys(config, "wordBackward"),
+		lineStartKeys: getNormalKeys(config, "lineStart"),
+		lineEndKeys: getNormalKeys(config, "lineEnd"),
+		lastTokenKeys: getNormalKeys(config, "lastToken"),
+		appendLineKeys: getNormalKeys(config, "appendLine"),
+		insertKeys: getNormalKeys(config, "insert"),
+		appendKeys: getNormalKeys(config, "append"),
+		changeKeys: getNormalKeys(config, "change"),
+		deleteKeys: getNormalKeys(config, "delete"),
+		deleteLineKeys: getNormalKeys(config, "deleteLine"),
+		saveKeys: getNormalKeys(config, "save"),
 	};
-	const [gPressed, setGPressed] = useState(false);
+
+	const [secondG, setSecondG] = useAtom(awaitingSecondG);
 
 	useKeyboard((key: KeyboardKey) => {
-		if (modeRef.current !== "normal") {return;}
+		if (modeRef.current !== "normal") {
+			return;
+		}
+
 		const keyId = normalizeKeyId(key);
-		if (handleLeaderKey(key) || hasModifierKey(key)) {return;}
+
+		if (handleLeaderKey(key) || hasModifierKey(key)) {
+			return;
+		}
+
 		const currentSelectedIndex = selectedIndex;
+
 		const moveSelection: SelectionMover = (nextIndex) => {
-			if (parsedTokens.length === 0) {return;}
+			if (parsedTokens.length === 0) {
+				return;
+			}
+
 			const boundedIndex = Math.max(
 				0,
 				Math.min(parsedTokens.length - 1, nextIndex),
 			);
-			if (boundedIndex === currentSelectedIndex) {return;}
+
+			if (boundedIndex === currentSelectedIndex) {
+				return;
+			}
+
 			setSelectedIndex(boundedIndex);
 		};
+
 		const context: KeyHandlerContext = {
 			key,
 			keyId,
@@ -225,13 +291,18 @@ export function useNormalMode({
 			keys: keyBindings,
 			moveSelection,
 			setSelectedIndex,
-			setGPressed,
-			gPressed,
+			setGPressed: (pressed) => setSecondG(pressed ? undefined : Atom.Reset),
+			gPressed: AsyncResult.isWaiting(secondG),
+			trace,
 			enterInsertMode,
 			onTokenDelete,
 			onSubmit,
 		};
-		if (handleEditingCommand(context)) {return;}
+
+		if (handleEditingCommand(context)) {
+			return;
+		}
+
 		if (viewMode === "annotated") {
 			handleAnnotatedNavigation(context);
 		} else {

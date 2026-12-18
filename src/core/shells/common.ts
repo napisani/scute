@@ -1,9 +1,4 @@
-import { getEnv } from "../environment";
-import type { ShellKeybindings } from "./keybindings";
-
-type Tokenizer = (input: string | null | undefined) => string[];
-type ReadlineLineGetter = () => string | null;
-type TokenParser = (tokens: string[]) => ParsedToken[];
+import { Schema } from "effect";
 
 export type TokenType =
 	| "command"
@@ -25,29 +20,8 @@ export type ParsedCommand = {
 	originalCommand: string;
 };
 
-export type ShellHelper = {
-	shell: ShellName;
-	tokenizeInput: Tokenizer;
-	parseCommand: TokenParser;
-	joinTokens: (tokens: string[]) => string;
-	getReadlineLine: ReadlineLineGetter;
-	getHistoryFilePath: () => string | null;
-	getInitScript: (bindings: ShellKeybindings) => string;
-};
-
-export const supportedShells = ["bash", "zsh", "sh"] as const;
-export type ShellName = (typeof supportedShells)[number];
-export function getDefaultHistoryFilePath(filename: string): string | null {
-	const histFile = getEnv("HISTFILE");
-	if (histFile) {
-		return histFile;
-	}
-	const home = getEnv("HOME");
-	if (!home) {
-		return null;
-	}
-	return `${home}/${filename}`;
-}
+export const ShellName = Schema.Literals(["bash", "zsh", "sh"]);
+export const supportedShells = ShellName.literals;
 
 export function tokenizeWithShellQuote(
 	input: string | null | undefined,
@@ -55,6 +29,7 @@ export function tokenizeWithShellQuote(
 	if (!input) {
 		return [];
 	}
+
 	return splitShellTokens(input);
 }
 
@@ -64,6 +39,7 @@ export function joinTokensCommon(tokens: string[]): string {
 
 const PIPE_OPERATORS = new Set(["|", "|&"]);
 const CONTROL_OPERATORS = new Set(["&&", "||", ";", "&"]);
+
 const REDIRECT_OPERATORS = new Set([
 	"<",
 	">",
@@ -75,6 +51,7 @@ const REDIRECT_OPERATORS = new Set([
 	">|",
 	"<<<",
 ]);
+
 const REDIRECT_REGEX = /^(\d+)?(>>|>|<|<<|<<<|&>|<>&|>&)$/;
 
 const OPERATOR_TOKENS = [
@@ -116,6 +93,7 @@ function splitShellTokens(input: string): string[] {
 
 	while (i < input.length) {
 		const char = input[i];
+
 		if (!char) {
 			break;
 		}
@@ -126,16 +104,19 @@ function splitShellTokens(input: string): string[] {
 					tokens.push(current);
 					current = "";
 				}
+
 				i += 1;
 				continue;
 			}
 
 			const operator = readOperatorToken(input, i);
+
 			if (operator) {
 				if (current) {
 					tokens.push(current);
 					current = "";
 				}
+
 				tokens.push(operator.value);
 				i += operator.length;
 				continue;
@@ -158,11 +139,13 @@ function splitShellTokens(input: string): string[] {
 
 		if (char === "\\" && !inSingleQuote) {
 			current += char;
+
 			if (i + 1 < input.length) {
 				current += input[i + 1];
 				i += 2;
 				continue;
 			}
+
 			i += 1;
 			continue;
 		}
@@ -183,9 +166,11 @@ function readOperatorToken(
 	index: number,
 ): { value: string; length: number } | null {
 	const remaining = input.slice(index);
+
 	if (/^\d/.test(remaining)) {
 		const match = remaining.match(/^(\d+)(>>|>|<|<<|<<<|&>|<>&|>&)/);
-		if (match && match[0]) {
+
+		if (match?.[0]) {
 			return { value: match[0], length: match[0].length };
 		}
 	}
@@ -211,12 +196,15 @@ function parseRawTokens(tokens: string[]): RawToken[] {
 		if (isPipeOperator(token)) {
 			return { raw: token, kind: "op" };
 		}
+
 		if (isControlOperator(token)) {
 			return { raw: token, kind: "op" };
 		}
+
 		if (isRedirectOperator(token)) {
 			return { raw: token, kind: "op" };
 		}
+
 		return { raw: token, kind: "word" };
 	});
 }
@@ -228,9 +216,11 @@ function refineTokens(rawTokens: RawToken[]): ParsedToken[] {
 
 	for (let i = 0; i < rawTokens.length; i++) {
 		const token = rawTokens[i];
+
 		if (!token) {
 			continue;
 		}
+
 		if (!token.raw) {
 			continue;
 		}
@@ -242,16 +232,19 @@ function refineTokens(rawTokens: RawToken[]): ParsedToken[] {
 				commandSeen = false;
 				continue;
 			}
+
 			if (isControlOperator(token.raw)) {
 				parsed.push({ value: token.raw, type: "controlOperator" });
 				expectingCommand = true;
 				commandSeen = false;
 				continue;
 			}
+
 			if (isRedirectOperator(token.raw)) {
 				parsed.push({ value: token.raw, type: "redirect" });
 				continue;
 			}
+
 			parsed.push({ value: token.raw, type: "unknown" });
 			continue;
 		}
@@ -290,5 +283,6 @@ function isAssignmentToken(token: string): boolean {
 
 export function parseCommand(tokens: string[]): ParsedToken[] {
 	const rawTokens = parseRawTokens(tokens);
+
 	return refineTokens(rawTokens);
 }

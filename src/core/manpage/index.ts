@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { Effect, Schema, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { ParsedToken } from "../shells/common";
 import {
 	type ManPageSections,
@@ -15,27 +16,48 @@ export type ManPage = ManPageSections & {
 	fullText: string;
 };
 
-export function getManPage(command: string): string | null {
-	const result = spawnSync("man", [command], {
-		encoding: "utf8",
-		env: { ...process.env, PAGER: "cat" },
-	});
-	if (result.status !== 0 || !result.stdout) {
-		return null;
-	}
-	return result.stdout;
-}
+const ManualName = Schema.String.check(Schema.isPattern(/^[\w.+][\w.+:-]*$/));
+
+export const getManPage = Effect.fn("getManPage")(
+	function* (command: string) {
+		if (!Schema.is(ManualName)(command)) {
+			return null;
+		}
+
+		const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+		const child = yield* spawner.spawn(
+			ChildProcess.make("man", [command], {
+				env: { PAGER: "cat", MANPAGER: "cat" },
+				extendEnv: true,
+				stderr: "ignore",
+				forceKillAfter: "500 millis",
+			}),
+		);
+
+		const text = yield* Stream.mkString(Stream.decodeText(child.stdout));
+		const status = yield* child.exitCode;
+
+		return status === 0 && text ? text : null;
+	},
+	Effect.scoped,
+	Effect.timeout("3 seconds"),
+	Effect.orElseSucceed(() => null),
+);
 
 export function extractManSections(command: string, fullText: string): ManPage {
 	const cleaned = stripFormatting(fullText);
 	const sections = splitIntoSections(cleaned);
 	let parsedOptions: ParsedManPageOption[] = [];
+
 	if (sections.description) {
 		parsedOptions = parseManOptions(sections.description);
 	}
+
 	if (!parsedOptions.length) {
 		parsedOptions = parseManOptions(cleaned);
 	}
+
 	return {
 		command,
 		fullText,
@@ -45,6 +67,7 @@ export function extractManSections(command: string, fullText: string): ManPage {
 }
 
 export type { ParsedManPageOption } from "./parser";
+
 export { parseManOptions, stripFormatting } from "./parser";
 
 export function buildManPageContext(
@@ -56,7 +79,5 @@ export function buildManPageContext(
 }
 
 export function manPageToContextString(man: ManPage): string {
-	let context = "Man page information for `" + man.command + "`:\n";
-	context += stripFormatting(man.fullText);
-	return context;
+	return `Man page information for \`${man.command}\`:\n${stripFormatting(man.fullText)}`;
 }

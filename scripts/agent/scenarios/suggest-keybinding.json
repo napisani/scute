@@ -3,15 +3,34 @@
 	"steps": [
 		{ "send_line": "export PS1=\"scute-test$ \"" },
 		{ "wait_for_prompt": true },
-		{ "send_line": "eval \"$({scute_bin} --config {config} init {shell})\"" },
+		{
+			"send_line": "eval \"$(\"{scute_bin}\" --config \"{config}\" init {shell})\""
+		},
 		{ "wait_for_prompt": true },
 		{ "clear_buffer": true },
 		{ "send_text": "git sta" },
-		{ "send_keys": ["ALT+G"] },
-		{ "sleep": 5.0 },
-		{ "drain": true, "idle_ms": 500 },
+		{ "send_keys": ["CTRL+E"] },
+		{ "clear_buffer": true },
+		{ "wait_for_text": "╭" },
+		{ "wait_for_text": "leader" },
+		{ "sleep": 0.35 },
+		{ "sleep": 0.25 },
+		{ "send_text": " " },
+		{ "sleep": 0.12 },
+		{ "send_text": "s" },
+		{ "wait_for_text": "Suggest" },
+		{ "sleep": 0.2 },
+		{ "send_text": "show status" },
+		{ "sleep": 0.2 },
 		{ "send_keys": ["ENTER"] },
-		{ "wait_for_prompt": true, "timeout": 5 },
+		{ "wait_for_text": "--short" },
+		{ "send_keys": ["ENTER"] },
+		{ "wait_for_prompt": true },
+		{ "send_keys": ["CTRL+U"] },
+		{
+			"wait_for_file_contains": "{clipboard}",
+			"expected": "git status --short"
+		},
 		{ "send_line": "exit" }
 	]
 }

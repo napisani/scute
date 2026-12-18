@@ -1,21 +1,23 @@
 {
 	"prompt": "scute-test$ ",
 	"steps": [
-		{ "delete_file": "/tmp/scute-clipboard.txt" },
 		{ "send_line": "export PS1=\"scute-test$ \"" },
 		{ "wait_for_prompt": true },
-		{ "send_line": "eval \"$({scute_bin} --config {config} init {shell})\"" },
+		{
+			"send_line": "eval \"$(\"{scute_bin}\" --config \"{config}\" init {shell})\""
+		},
 		{ "wait_for_prompt": true },
 		{ "clear_buffer": true },
 		{
-			"send_line": "{scute_bin} --config {config} config-debug"
+			"send_line": "\"{scute_bin}\" --config \"{config}\" config-debug > \"{output}\""
 		},
-		{ "wait_for_prompt": true, "timeout": 15 },
-		{ "sleep": 2.0 },
-		{ "assert_file_exists": "/tmp/scute-clipboard.txt" },
 		{
-			"assert_file_contains": "/tmp/scute-clipboard.txt",
-			"expected": "clipboardCommand"
+			"wait_for_file_contains": "{clipboard}",
+			"expected": "\"provider\": \"ollama\""
+		},
+		{
+			"wait_for_file_contains": "{output}",
+			"expected": "\"provider\": \"ollama\""
 		},
 		{ "send_line": "exit" }
 	]

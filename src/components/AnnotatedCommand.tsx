@@ -26,7 +26,9 @@ export function AnnotatedCommand({
 		[tokenPositions, maxWidth, editingTokenIndex, editingValue],
 	);
 
-	if (tokenPositions.length === 0) {return null;}
+	if (tokenPositions.length === 0) {
+		return null;
+	}
 
 	return (
 		<box

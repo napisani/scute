@@ -1,4 +1,4 @@
-import { getThemeColorFor } from "../config";
+import { useViewConfig } from "../config/view";
 
 interface SuggestInputProps {
 	value: string;
@@ -11,13 +11,14 @@ export function SuggestInput({
 	onChange,
 	title = "Suggest",
 }: SuggestInputProps) {
-	const cursorColor = getThemeColorFor("cursorColor");
+	const { theme } = useViewConfig();
+	const cursorColor = theme.cursorColor;
 
 	return (
 		<box
 			border
 			borderStyle="rounded"
-			borderColor={getThemeColorFor("hintLabelColor")}
+			borderColor={theme.hintLabelColor}
 			title={title}
 			titleAlignment="left"
 			width="100%"

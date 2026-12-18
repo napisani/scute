@@ -3,14 +3,29 @@
 	"steps": [
 		{ "send_line": "export PS1=\"scute-test$ \"" },
 		{ "wait_for_prompt": true },
-		{ "send_line": "eval \"$({scute_bin} --config {config} init {shell})\"" },
+		{
+			"send_line": "eval \"$(\"{scute_bin}\" --config \"{config}\" init {shell})\""
+		},
 		{ "wait_for_prompt": true },
 		{ "clear_buffer": true },
 		{
-			"send_line": "{scute_bin} --config {config} generate \"ls -la\""
+			"send_line": "SCUTE_OUTPUT_FILE=\"{output}\" \"{scute_bin}\" --config \"{config}\" build -- \"\""
 		},
-		{ "wait_for_prompt": true, "timeout": 15 },
-		{ "assert_output_contains": "ls" },
+		{ "wait_for_text": "╭" },
+		{ "wait_for_text": "leader" },
+		{ "sleep": 0.25 },
+		{ "send_text": " " },
+		{ "sleep": 0.12 },
+		{ "send_text": "g" },
+		{ "wait_for_text": "Generate" },
+		{ "sleep": 0.2 },
+		{ "send_text": "print generated" },
+		{ "sleep": 0.2 },
+		{ "send_keys": ["ENTER"] },
+		{ "wait_for_text": "generated" },
+		{ "send_keys": ["ENTER"] },
+		{ "wait_for_prompt": true },
+		{ "wait_for_file_contains": "{output}", "expected": "generated" },
 		{ "send_line": "exit" }
 	]
 }

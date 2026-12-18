@@ -13,10 +13,12 @@ export function calculateTokenPositions(
 	descriptions: string[],
 ): TokenPosition[] {
 	let currentPos = 0;
+
 	return parsedTokens.map((token, index) => {
 		const start = currentPos;
 		const end = start + token.value.length;
 		currentPos = end + 1; // +1 for space between tokens
+
 		return {
 			token,
 			index,
