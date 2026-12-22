@@ -13,6 +13,7 @@ import yaml from "js-yaml";
 import { DEFAULT_MODEL, DEFAULT_PROVIDER } from "../core/constants";
 import { Environment } from "../core/environment";
 import { supportedShells } from "../core/shells/common";
+import { firstNonblank, mergeProviders } from "./provider-overrides";
 import {
 	type Config,
 	ConfigSchema,
@@ -34,29 +35,28 @@ export function resolveSettings(
 	environment: Environment,
 	home: string,
 ) {
-	const providers = [...config.providers];
 	const overrides: ProviderConfig[] = [];
 
-	if (
-		environment.OPENAI_API_KEY &&
-		Redacted.value(environment.OPENAI_API_KEY)
-	) {
-		overrides.push({ name: "openai", apiKey: environment.OPENAI_API_KEY });
+	const openaiKey = firstNonblank(Redacted.value, environment.OPENAI_API_KEY);
+
+	const anthropicKey = firstNonblank(
+		Redacted.value,
+		environment.ANTHROPIC_API_KEY,
+	);
+
+	if (openaiKey) {
+		overrides.push({ name: "openai", apiKey: openaiKey });
 	}
 
-	if (
-		environment.ANTHROPIC_API_KEY &&
-		Redacted.value(environment.ANTHROPIC_API_KEY)
-	) {
-		overrides.push({
-			name: "anthropic",
-			apiKey: environment.ANTHROPIC_API_KEY,
-		});
+	if (anthropicKey) {
+		overrides.push({ name: "anthropic", apiKey: anthropicKey });
 	}
 
-	const googleKey =
-		presentKey(environment.GOOGLE_API_KEY) ??
-		presentKey(environment.GEMINI_API_KEY);
+	const googleKey = firstNonblank(
+		Redacted.value,
+		environment.GOOGLE_API_KEY,
+		environment.GEMINI_API_KEY,
+	);
 
 	if (googleKey) {
 		overrides.push({ name: "gemini", apiKey: googleKey });
@@ -66,17 +66,7 @@ export function resolveSettings(
 		overrides.push({ name: "ollama", baseUrl: environment.OLLAMA_BASE_URL });
 	}
 
-	for (const override of overrides) {
-		const index = providers.findIndex(
-			(provider) => provider.name === override.name,
-		);
-
-		if (index < 0) {
-			providers.push(override);
-		} else {
-			providers[index] = { ...providers[index], ...override };
-		}
-	}
+	const providers = mergeProviders(config.providers, overrides);
 
 	const name = (environment.SCUTE_SHELL ?? environment.SHELL)
 		?.split("/")
@@ -87,13 +77,11 @@ export function resolveSettings(
 
 	const promptDefaults = {
 		...config.promptDefaults,
-		provider:
-			config.promptDefaults.provider ??
+		provider: config.promptDefaults.provider ??
 			(Schema.is(ProviderName)(environment.SCUTE_DEFAULT_PROVIDER)
 				? environment.SCUTE_DEFAULT_PROVIDER
 				: DEFAULT_PROVIDER),
-		model:
-			config.promptDefaults.model ??
+		model: config.promptDefaults.model ??
 			environment.SCUTE_DEFAULT_MODEL ??
 			DEFAULT_MODEL,
 	};
@@ -105,10 +93,6 @@ export function resolveSettings(
 		shell,
 		debug: debugFlag === "1" || debugFlag === "true",
 	};
-}
-
-function presentKey(value: Redacted.Redacted<string> | undefined) {
-	return value && Redacted.value(value) ? value : undefined;
 }
 
 export class Settings extends Context.Service<
@@ -180,7 +164,7 @@ export const readConfigFile = Effect.fn("readConfigFile")(function* (
 		Effect.catch((error) =>
 			Predicate.isTagged(error.reason, "NotFound")
 				? Effect.succeed(false)
-				: Effect.fail(error),
+				: Effect.fail(error)
 		),
 	);
 

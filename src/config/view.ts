@@ -1,13 +1,12 @@
 import { Schema } from "effect";
 import { createContext, useContext } from "react";
-import {
-	type Config,
-	ConfigSchema,
-	defaultLeaderKeybindings,
-	defaultNormalKeybindings,
-	type LeaderKeybindingAction,
-	type NormalKeybindingAction,
-} from "./schema";
+import { type Config, ConfigSchema } from "./schema";
+
+export {
+	leaderKeys as getLeaderKeys,
+	leaderPrefix as getLeaderKey,
+	normalKeys as getNormalKeys,
+} from "./key-bindings";
 
 export type ViewConfig = Pick<
 	Config,
@@ -20,26 +19,4 @@ export const ViewConfigContext = createContext<ViewConfig>(
 
 export function useViewConfig() {
 	return useContext(ViewConfigContext);
-}
-
-export function getNormalKeys(
-	config: ViewConfig,
-	action: NormalKeybindingAction,
-) {
-	const keys = config.normalKeybindings[action];
-
-	return keys.length ? keys : defaultNormalKeybindings[action];
-}
-
-export function getLeaderKeys(
-	config: ViewConfig,
-	action: LeaderKeybindingAction,
-) {
-	const keys = config.leaderKeybindings[action];
-
-	return keys.length ? keys : defaultLeaderKeybindings[action];
-}
-
-export function getLeaderKey(config: ViewConfig) {
-	return config.leaderKey.length ? config.leaderKey : ["space"];
 }

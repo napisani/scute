@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { act, renderHook } from "@testing-library/react";
 import { JSDOM } from "jsdom";
+import { createElement } from "react";
+import { ViewConfigContext } from "../../src/config/view";
+import { testSettings } from "../utils/settings";
 import type { ParsedToken } from "../../src/core/shells/common";
 import type { KeyboardHandler, KeyboardKey } from "../../src/hooks/useVimMode";
 
@@ -102,9 +105,45 @@ describe("useVimMode", () => {
 				onSuggestSubmit,
 				onGenerateSubmit,
 				useKeyboard,
-			}),
+			})
 		);
 	}
+
+	it("uses the configured jump, insert cancel and save keys", () => {
+		const config = testSettings({
+			viewMode: "vertical",
+			normalKeybindings: { firstToken: ["f"], exitInsert: ["x"], save: ["z"] },
+		}).config;
+
+		const edits: [number, string][] = [];
+
+		const { result } = renderHook(() =>
+			useVimMode({
+				parsedTokens: mockTokens,
+				loadDescriptions: () => {},
+				onTokenEdit: (index, value) => edits.push([index, value]),
+				useKeyboard: mockUseKeyboard,
+			}), {
+			wrapper: ({ children }) =>
+				createElement(ViewConfigContext.Provider, { value: config }, children),
+		});
+
+		const press = (key: string) => act(() => simulateKey(key));
+
+		press("j");
+		press("f");
+		expect(result.current.selectedIndex).toBe(1);
+		press("f");
+		expect(result.current.selectedIndex).toBe(0);
+		press("i");
+		press("x");
+		expect(result.current.mode).toBe("normal");
+		expect(edits).toEqual([]);
+		press("i");
+		act(() => result.current.updateEditingValue("printf"));
+		press("z");
+		expect(edits).toEqual([[0, "printf"]]);
+	});
 
 	describe("basic navigation", () => {
 		it("starts with first token selected", () => {

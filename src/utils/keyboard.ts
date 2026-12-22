@@ -26,6 +26,10 @@ export function normalizeKeyId(key: KeyboardKey): string {
 		return "space";
 	}
 
+	if (sequence?.startsWith("\x1b") && key.name.length > 1) {
+		return key.name;
+	}
+
 	if (sequence) {
 		return sequence;
 	}

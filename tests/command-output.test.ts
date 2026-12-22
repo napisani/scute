@@ -26,8 +26,13 @@ describe("sanitizeCommandOutput", () => {
 		expect(sanitizeCommandOutput(input)).toBe("ls -altr /tmp");
 	});
 
-	it("removes ANSI sequences", () => {
-		const input = "\u001b[2Kls -altr /tmp";
-		expect(sanitizeCommandOutput(input)).toBe("ls -altr /tmp");
+	it("removes ANSI sequences without discarding the following command", () => {
+		for (
+			const sequence of ["\u001b[2K", "\u001b[1~", "\u001b]0;Title\u001b\\"]
+		) {
+			expect(sanitizeCommandOutput(`${sequence}echo sample`)).toBe(
+				"echo sample",
+			);
+		}
 	});
 });

@@ -15,10 +15,15 @@ function stripAnsiSequences(text: string): string {
 			i += 1;
 
 			while (i + 1 < text.length) {
-				i += 1;
-				const code = text.charCodeAt(i);
+				const code = text.charCodeAt(i + 1);
 
-				if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) {
+				if (code < 0x20 || code > 0x7e) {
+					break;
+				}
+
+				i += 1;
+
+				if (code >= 0x40) {
 					break;
 				}
 			}
@@ -33,6 +38,11 @@ function stripAnsiSequences(text: string): string {
 				i += 1;
 
 				if (text.charCodeAt(i) === 7) {
+					break;
+				}
+
+				if (text[i] === "\u001b" && text[i + 1] === "\\") {
+					i += 1;
 					break;
 				}
 			}

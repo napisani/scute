@@ -17,11 +17,16 @@ export function buildContextWithBm25(
 	parsedTokens: ParsedToken[],
 	options?: { maxChars?: number; maxSnippets?: number },
 ): string {
+	const maxChars = options?.maxChars ?? DEFAULT_CONTEXT_CHARS;
+
+	if (maxChars <= 0) {
+		return "";
+	}
+
 	const cleaned = stripFormatting(man.fullText);
 	const paragraphs = splitIntoParagraphs(cleaned);
 	const queryTerms = extractQueryTerms(parsedTokens, man.command);
 	const scored = scoreParagraphs(paragraphs, queryTerms);
-	const maxChars = options?.maxChars ?? DEFAULT_CONTEXT_CHARS;
 	const maxSnippets = options?.maxSnippets ?? DEFAULT_MAX_SNIPPETS;
 
 	const header = `Man page context for \`${man.command}\`:`;

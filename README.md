@@ -373,7 +373,26 @@ Scute uses three complementary testing strategies:
 2. **Eval Tests** — AI-powered evaluations that validate LLM output quality
 3. **PTY E2E Tests** — End-to-end shell integration tests in real terminals
 
-### Unit Tests
+### Bounded model checks
+
+From the monorepo root, run `make test-tla FILTER=scute`. The models in
+[`tla/`](tla/) call the production keyboard normalizer and token-position
+calculator. They also check the proposed-command parser and the retrieved
+manual's character budget, including zero. Inputs cover control sequences,
+Shift, multicode-unit tokens, and manuals with and without required sections.
+The models also exercise shell keybindings, token descriptions, and token edits.
+[Key dispatch](tla/key-dispatch.tla.ts) checks default binding reachability and
+that the Footer omits shortcuts shadowed by the leader. Custom conflicts keep
+precedence. Native hook tests cover configured jump, cancel, and save keys.
+[Provider overrides](tla/provider-overrides.tla.ts) checks blank credentials,
+Google key precedence, and preservation of other provider settings. Native
+settings tests use the real redacted values.
+[Leader keys](tla/leader-keys.tla.ts) checks consumption and precedence;
+[provider formatting](tla/provider-format.tla.ts) checks URL joins and Gemini
+thought filtering. Keep native hook and PTY tests for real input and cursor
+behavior, and evals for provider outputs.
+
+
 
 Unit tests use Bun's built-in test runner and live in the `tests/` directory. They cover core logic, utilities, and component behavior without external dependencies.
 

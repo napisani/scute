@@ -3,9 +3,14 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useViewConfig } from "../config/view";
 import type { TracePayload } from "../core/logger";
 import type { ParsedToken } from "../core/shells/common";
-import type { KeyboardHandler, KeyboardKey } from "../utils/keyboard";
+import {
+	type KeyboardHandler,
+	type KeyboardKey,
+	normalizeKeyId,
+} from "../utils/keyboard";
 import { useLeaderMode } from "./useLeaderMode";
 import { useNormalMode } from "./useNormalMode";
+import { textDecision } from "./key-dispatch";
 
 export type ViewMode = "list" | "annotated";
 
@@ -293,54 +298,20 @@ export function useVimMode({
 	// but always reads the latest state via refs.
 	useKeyboard((key: KeyboardKey) => {
 		const currentMode = modeRef.current;
+		const action = textDecision(config, currentMode, normalizeKeyId(key));
 
-		if (currentMode === "insert") {
-			if (key.name === "escape") {
-				key.preventDefault?.();
-				cancelInsertMode();
-
-				return;
-			}
-
-			if (key.name === "return" || key.sequence === "\r") {
-				key.preventDefault?.();
-				saveInsertMode();
-
-				return;
-			}
+		if (!action || currentMode === "normal" || currentMode === "history") {
+			return;
 		}
 
-		if (currentMode === "suggest") {
-			if (key.name === "escape") {
-				key.preventDefault?.();
-				cancelSuggestMode();
+		const commands = {
+			insert: { cancel: cancelInsertMode, save: saveInsertMode },
+			suggest: { cancel: cancelSuggestMode, save: exitSuggestMode },
+			generate: { cancel: cancelGenerateMode, save: exitGenerateMode },
+		};
 
-				return;
-			}
-
-			if (key.name === "return" || key.sequence === "\r") {
-				key.preventDefault?.();
-				exitSuggestMode();
-
-				return;
-			}
-		}
-
-		if (currentMode === "generate") {
-			if (key.name === "escape") {
-				key.preventDefault?.();
-				cancelGenerateMode();
-
-				return;
-			}
-
-			if (key.name === "return" || key.sequence === "\r") {
-				key.preventDefault?.();
-				exitGenerateMode();
-
-				return;
-			}
-		}
+		key.preventDefault?.();
+		commands[currentMode][action]();
 	});
 
 	const handleTokenDelete = useCallback(

@@ -94,6 +94,48 @@ describe("config overlay", () => {
 		expect(provider?.baseUrl).toBe("https://example.test");
 	});
 
+	it("ignores blank credential overrides and prefers a present Google key", () => {
+		const config: typeof ConfigSchema.Encoded = {
+			providers: [
+				{
+					name: "openai",
+					apiKey: "fixture-configured",
+					baseUrl: "https://example.test",
+				},
+				{
+					name: "gemini",
+					apiKey: "fixture-local",
+					baseUrl: "https://gemini.example.test",
+				},
+			],
+		};
+
+		for (
+			const [google, expected] of [[" \t", "fixture-gemini"], [
+				"fixture-google",
+				"fixture-google",
+			]]
+		) {
+			const providers = testSettings(config, {
+				OPENAI_API_KEY: " \t",
+				GOOGLE_API_KEY: google,
+				GEMINI_API_KEY: "fixture-gemini",
+			}).config.providers;
+
+			expect(
+				providers.map((
+					provider,
+				) => [
+					provider.apiKey && Redacted.value(provider.apiKey),
+					provider.baseUrl,
+				]),
+			).toEqual([
+				["fixture-configured", "https://example.test"],
+				[expected, "https://gemini.example.test"],
+			]);
+		}
+	});
+
 	it("preserves an Ollama entry without a base URL and updates it when supplied", () => {
 		const config: typeof ConfigSchema.Encoded = {
 			providers: [{ name: "ollama" }],

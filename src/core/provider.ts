@@ -10,6 +10,7 @@ import {
 import { getPromptConfig, Settings } from "../config";
 import type { PromptName } from "../config/schema";
 import { logDebug } from "./logger";
+import { endpoint, geminiText } from "./provider-format";
 
 export const TokenDescriptions = Schema.Struct({
 	descriptions: Schema.Array(
@@ -82,12 +83,13 @@ export class ProviderFailure extends Schema.TaggedError<ProviderFailure>()(
 	},
 ) {}
 
-export class ProviderResponseError extends Schema.TaggedError<ProviderResponseError>()(
-	"ProviderResponseError",
-	{
-		message: Schema.String,
-	},
-) {}
+export class ProviderResponseError
+	extends Schema.TaggedError<ProviderResponseError>()(
+		"ProviderResponseError",
+		{
+			message: Schema.String,
+		},
+	) {}
 
 const postJson = Effect.fn("provider.post")(function* <
 	S extends Schema.Constraint,
@@ -105,18 +107,6 @@ const postJson = Effect.fn("provider.post")(function* <
 
 	return yield* HttpClientResponse.schemaBodyJson(response)(success);
 }, Effect.scoped);
-
-function endpoint(base: string | undefined, fallback: string, route: string) {
-	return `${(base || fallback).replace(/\/+$/, "")}/${route}`;
-}
-
-function geminiText(response: typeof GeminiResponse.Type) {
-	const parts = response.candidates[0]?.content?.parts ?? [];
-
-	return parts
-		.flatMap((part) => (part.thought ? [] : [part.text ?? ""]))
-		.join("");
-}
 
 const providerResponse = Effect.fn("provider.response")(function* (request: {
 	prompt: ReturnType<typeof getPromptConfig>;
@@ -149,13 +139,13 @@ const providerResponse = Effect.fn("provider.response")(function* (request: {
 						max_output_tokens: maxTokens,
 						text: structured
 							? {
-									format: {
-										type: "json_schema",
-										name: toolName,
-										schema: structuredSchema,
-										strict: true,
-									},
-								}
+								format: {
+									type: "json_schema",
+									name: toolName,
+									schema: structuredSchema,
+									strict: true,
+								},
+							}
 							: undefined,
 					},
 				),
@@ -163,12 +153,8 @@ const providerResponse = Effect.fn("provider.response")(function* (request: {
 			);
 
 			return response.output
-				.flatMap((item) =>
-					item.type === "message" ? (item.content ?? []) : [],
-				)
-				.flatMap((part) =>
-					part.type === "output_text" ? [part.text ?? ""] : [],
-				)
+				.flatMap((item) => item.type === "message" ? (item.content ?? []) : [])
+				.flatMap((part) => part.type === "output_text" ? [part.text ?? ""] : [])
 				.join("");
 		}
 
@@ -188,12 +174,12 @@ const providerResponse = Effect.fn("provider.response")(function* (request: {
 						max_tokens: maxTokens ?? 4096,
 						tools: structured
 							? [
-									{
-										name: toolName,
-										description: "Provide token descriptions",
-										input_schema: structuredSchema,
-									},
-								]
+								{
+									name: toolName,
+									description: "Provide token descriptions",
+									input_schema: structuredSchema,
+								},
+							]
 							: undefined,
 						tool_choice: structured
 							? { type: "tool", name: toolName }
@@ -205,8 +191,8 @@ const providerResponse = Effect.fn("provider.response")(function* (request: {
 
 			const tool = structured
 				? response.content.find(
-						(part) => part.type === "tool_use" && part.name === toolName,
-					)
+					(part) => part.type === "tool_use" && part.name === toolName,
+				)
 				: undefined;
 
 			return (
@@ -215,7 +201,9 @@ const providerResponse = Effect.fn("provider.response")(function* (request: {
 		}
 
 		case "gemini": {
-			const route = `models/${encodeURIComponent(model.replace(/^models\//, ""))}:generateContent`;
+			const route = `models/${
+				encodeURIComponent(model.replace(/^models\//, ""))
+			}:generateContent`;
 
 			const url = endpoint(
 				baseUrl,
@@ -292,8 +280,8 @@ const request = Effect.fn("provider.request")(function* (
 	const query = structured
 		? user
 		: (prompt.userPrompt ? `${prompt.userPrompt}\n\n${user}` : user)
-				.replace(/\s+/g, " ")
-				.trim();
+			.replace(/\s+/g, " ")
+			.trim();
 
 	const instructions = (prompt.systemPromptOverride ?? system).trim();
 
@@ -327,7 +315,8 @@ const request = Effect.fn("provider.request")(function* (
 				Predicate.isTagged(error.reason, "StatusCodeError")
 			) {
 				return new ProviderFailure({
-					message: `${prompt.provider} returned HTTP ${error.reason.response.status}`,
+					message:
+						`${prompt.provider} returned HTTP ${error.reason.response.status}`,
 				});
 			}
 

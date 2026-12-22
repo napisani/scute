@@ -5,6 +5,17 @@ import {
 	SUPPORTED_PROVIDERS,
 } from "../core/constants";
 
+import {
+	defaultLeaderKey,
+	defaultLeaderKeybindings,
+	defaultNormalKeybindings,
+} from "./key-bindings";
+
+export {
+	defaultLeaderKeybindings,
+	defaultNormalKeybindings,
+} from "./key-bindings";
+
 export const ProviderName = Schema.Literals(SUPPORTED_PROVIDERS);
 
 const Provider = Schema.Struct({
@@ -34,37 +45,6 @@ const PromptOverride = Schema.Struct({
 	userPrompt: Schema.optional(Schema.String),
 	systemPromptOverride: Schema.optional(Schema.String),
 }).pipe(Schema.withDecodingDefaultKey(Effect.succeed({})));
-
-export const defaultNormalKeybindings = {
-	up: ["up"],
-	down: ["down"],
-	left: ["left", "h"],
-	right: ["right", "l"],
-	wordForward: ["w"],
-	wordBackward: ["b"],
-	lineStart: ["0", "^"],
-	lineEnd: ["$"],
-	firstToken: ["g"],
-	lastToken: ["G"],
-	appendLine: ["A"],
-	insert: ["i"],
-	append: ["a"],
-	change: ["c"],
-	delete: ["d"],
-	deleteLine: ["D"],
-	exitInsert: ["escape"],
-	save: ["return"],
-};
-
-export const defaultLeaderKeybindings = {
-	explain: ["e"],
-	toggleView: ["m"],
-	quit: ["q"],
-	submit: ["return"],
-	suggest: ["s"],
-	generate: ["g"],
-	history: ["r"],
-};
 
 function keys(fallback: readonly string[]) {
 	return Schema.Array(Schema.String).pipe(
@@ -149,7 +129,7 @@ export const ConfigSchema = Schema.Struct({
 	),
 	normalKeybindings: NormalKeybindings,
 	leaderKeybindings: LeaderKeybindings,
-	leaderKey: keys(["space"]),
+	leaderKey: keys(defaultLeaderKey),
 	theme: Theme,
 	shellKeybindings: Schema.Struct({
 		build: Schema.optional(

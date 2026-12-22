@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from "react";
-import { getLeaderKey, getLeaderKeys, useViewConfig } from "../config/view";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { effectiveLeaderBindings, leaderPrefix } from "../config/key-bindings";
+import { useViewConfig } from "../config/view";
 import type { TracePayload } from "../core/logger";
 import {
 	hasModifierKey,
@@ -7,6 +8,7 @@ import {
 	normalizeKeyId,
 } from "../utils/keyboard";
 import type { ViewMode } from "./useVimMode";
+import { leaderDecision } from "./leader-decision";
 
 export interface UseLeaderModeOptions {
 	trace?: (event: string, payload: TracePayload) => void;
@@ -38,14 +40,8 @@ export function useLeaderMode({
 	const config = useViewConfig();
 	const [leaderActive, setLeaderActive] = useState(false);
 	const leaderPending = useRef(false);
-	const leaderKeys = getLeaderKey(config);
-	const toggleViewKeys = getLeaderKeys(config, "toggleView");
-	const explainKeys = getLeaderKeys(config, "explain");
-	const quitKeys = getLeaderKeys(config, "quit");
-	const submitKeys = getLeaderKeys(config, "submit");
-	const suggestKeys = getLeaderKeys(config, "suggest");
-	const generateKeys = getLeaderKeys(config, "generate");
-	const historyKeys = getLeaderKeys(config, "history");
+	const leaderKeys = leaderPrefix(config);
+	const bindings = useMemo(() => effectiveLeaderBindings(config), [config]);
 
 	const resetLeader = useCallback(() => {
 		leaderPending.current = false;
@@ -57,77 +53,19 @@ export function useLeaderMode({
 			const keyId = normalizeKeyId(key);
 			const traceLeader = (event: string) => trace?.(event, { via: "leader" });
 
-			if (leaderPending.current) {
-				resetLeader();
+			const decision = leaderDecision(
+				leaderPending.current,
+				keyId,
+				hasModifierKey(key),
+				leaderKeys,
+				bindings,
+			);
 
-				if (keyId === "escape") {
-					return true;
-				}
-
-				if (hasModifierKey(key)) {
-					return true;
-				}
-
-				if (toggleViewKeys.includes(keyId)) {
-					const nextMode = viewMode === "list" ? "annotated" : "list";
-					trace?.("vim:toggleView", {
-						from: viewMode,
-						to: nextMode,
-						via: "leader",
-					});
-					setViewMode(nextMode);
-
-					return true;
-				}
-
-				if (explainKeys.includes(keyId)) {
-					traceLeader("vim:loadDescriptions");
-					loadDescriptions();
-
-					return true;
-				}
-
-				if (quitKeys.includes(keyId)) {
-					onExit?.(false);
-
-					return true;
-				}
-
-				if (submitKeys.includes(keyId)) {
-					onExit?.(true);
-
-					return true;
-				}
-
-				if (suggestKeys.includes(keyId)) {
-					traceLeader("vim:suggest:enter");
-					onSuggest?.();
-
-					return true;
-				}
-
-				if (generateKeys.includes(keyId)) {
-					traceLeader("vim:generate:enter");
-					onGenerate?.();
-
-					return true;
-				}
-
-				if (historyKeys.includes(keyId)) {
-					traceLeader("vim:history:enter");
-					onHistory?.();
-
-					return true;
-				}
-
-				return true;
-			}
-
-			if (hasModifierKey(key)) {
+			if (decision === "pass") {
 				return false;
 			}
 
-			if (leaderKeys.includes(keyId)) {
+			if (decision === "activate") {
 				// Multiple terminal key events can arrive before React commits.
 				leaderPending.current = true;
 				setLeaderActive(true);
@@ -135,12 +73,50 @@ export function useLeaderMode({
 				return true;
 			}
 
-			return false;
+			resetLeader();
+
+			switch (decision) {
+				case "toggleView": {
+					const nextMode = viewMode === "list" ? "annotated" : "list";
+					trace?.("vim:toggleView", {
+						from: viewMode,
+						to: nextMode,
+						via: "leader",
+					});
+					setViewMode(nextMode);
+					break;
+				}
+
+				case "explain":
+					traceLeader("vim:loadDescriptions");
+					loadDescriptions();
+					break;
+				case "quit":
+					onExit?.(false);
+					break;
+				case "submit":
+					onExit?.(true);
+					break;
+				case "suggest":
+					traceLeader("vim:suggest:enter");
+					onSuggest?.();
+					break;
+				case "generate":
+					traceLeader("vim:generate:enter");
+					onGenerate?.();
+					break;
+				case "history":
+					traceLeader("vim:history:enter");
+					onHistory?.();
+					break;
+				case "cancel":
+					break;
+			}
+
+			return true;
 		},
 		[
-			explainKeys,
-			generateKeys,
-			historyKeys,
+			bindings,
 			resetLeader,
 			leaderKeys,
 			loadDescriptions,
@@ -148,11 +124,7 @@ export function useLeaderMode({
 			onGenerate,
 			onHistory,
 			onSuggest,
-			submitKeys,
-			suggestKeys,
-			quitKeys,
 			setViewMode,
-			toggleViewKeys,
 			viewMode,
 			trace,
 		],
