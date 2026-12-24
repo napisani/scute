@@ -17,7 +17,7 @@
 		{ "send_text": " " },
 		{ "sleep": 0.12 },
 		{ "send_text": "m" },
-		{ "wait_for_text": "j/k: move" },
+		{ "wait_for_text": "down/up: move" },
 		{ "send_text": "j" },
 		{ "sleep": 0.3 },
 		{ "send_text": "c" },

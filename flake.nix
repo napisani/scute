@@ -76,7 +76,7 @@
         devShells.default = pkgs.mkShell {
           packages = [
             bun
-            pkgs.nodePackages_latest.nodejs
+            pkgs.nodejs
             pkgs.git
           ];
         };

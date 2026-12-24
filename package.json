@@ -62,25 +62,25 @@
 		"commander": "^14.0.3",
 		"dotenv": "^17.4.2",
 		"effect": "4.2.1",
-		"js-yaml": "^4.3.2",
-		"react": "^19.2.8",
-		"shell-quote": "^1.10.0"
+		"js-yaml": "^4.3.3",
+		"react": "19.3.1",
+		"shell-quote": "^1.12.0"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.3.12",
+		"@biomejs/biome": "2.6.11",
 		"@effect/language-service": "0.87.5",
-		"@oxlint/plugins": "1.78.0",
+		"@oxlint/plugins": "1.98.0",
 		"@testing-library/react": "^16.3.3",
 		"@types/bun": "latest",
 		"@types/js-yaml": "^4.0.9",
 		"@types/jsdom": "^27.0.0",
-		"@types/node": "^25.9.5",
-		"@types/react": "^19.2.18",
+		"@types/node": "^25.9.13",
+		"@types/react": "^19.3.4",
 		"@types/shell-quote": "^1.7.5",
-		"happy-dom": "^20.13.2",
+		"happy-dom": "^20.14.6",
 		"jsdom": "^28.1.0",
-		"oxlint": "^1.81.0",
-		"react-dom": "19.2.8"
+		"oxlint": "1.98.0",
+		"react-dom": "19.3.1"
 	},
 	"peerDependencies": {
 		"typescript": "^5"
